@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
-  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck, RefreshCw, Users, X
+  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck, RefreshCw, Users, X, LifeBuoy
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -367,13 +367,19 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#F3F5F7] p-4 flex flex-col justify-center max-w-md mx-auto">
         <div className="bg-white rounded-2xl shadow-sm border border-[#C2CCDB] p-6">
-          <div className="w-12 h-12 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center mb-4">
-            <Key className="w-6 h-6" />
+          <div className="flex items-center gap-3 mb-5">
+            <img
+              src="/logo.png"
+              alt="Elementum Energy"
+              className="w-12 h-12 rounded-xl object-cover shadow-xs"
+            />
+            <div>
+              <h1 className="text-lg font-bold text-[#31313D] leading-tight">EE Wash Room</h1>
+              <p className="text-xs text-[#3D4552] mt-0.5">
+                Побутова кімната • Elementum Energy
+              </p>
+            </div>
           </div>
-          <h1 className="text-lg font-bold text-[#31313D]">EE Wash Room</h1>
-          <p className="text-xs text-[#3D4552] mt-1 mb-6">
-            Побутова кімната • Elementum Energy
-          </p>
 
           {authStep === 'phone' && (
             <div className="space-y-4">
@@ -491,6 +497,19 @@ export default function App() {
               {authError}
             </p>
           )}
+
+          {/* Кнопка підтримки на екрані входу */}
+          <div className="mt-6 pt-4 border-t border-[#E0E5EB] flex items-center justify-center">
+            <a
+              href="https://t.me/y_uurih"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] transition"
+            >
+              <LifeBuoy className="w-3.5 h-3.5 text-[#EA5C0B]" />
+              Зв'язатися з підтримкою (@y_uurih)
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -501,7 +520,7 @@ export default function App() {
   const holder = keyStatus?.holder;
 
   return (
-    <div className="min-h-screen bg-[#F3F5F7] pb-10 max-w-md mx-auto text-[#31313D]">
+    <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
       {/* Шапка профілю у корпоративному NIGHT CORE (#31313D) з оранжевим акцентом */}
       <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -546,7 +565,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="p-4 space-y-4">
+      <main className="p-4 space-y-4 flex-1">
         {/* БЛОК 1: СТАТУС КЛЮЧА */}
         <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3">
@@ -862,6 +881,28 @@ export default function App() {
         </section>
       </main>
 
+      {/* ФУТЕР З МАЛЕНЬКИМ ЛОГОТИПОМ КОМПАНІЇ ТА КНОПКОЮ ПІДТРИМКИ */}
+      <footer className="px-4 pt-2 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
+        <div className="flex items-center gap-2">
+          <img
+            src="/logo.png"
+            alt="Elementum Energy"
+            className="w-5 h-5 rounded-md object-cover"
+          />
+          <span className="font-medium text-[#3D4552]">Elementum Energy</span>
+        </div>
+
+        <a
+          href="https://t.me/y_uurih"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-[#3764B0] hover:text-[#EA5C0B] font-medium transition"
+        >
+          <LifeBuoy className="w-3.5 h-3.5" />
+          Підтримка
+        </a>
+      </footer>
+
       {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї */}
       {showFamilyModal && (
         <div className="fixed inset-0 bg-[#31313D]/60 z-50 flex items-center justify-center p-4">
@@ -881,13 +922,13 @@ export default function App() {
 
             <form onSubmit={handleAddFamilyMember} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-bold text-[#31313D]npx vercel --prod mb-1">
+                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
                   Ім'я та прізвище
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Наприклад: Іванка Іванова"
+                  placeholder="Наприклад: Іванка Савюк"
                   value={famName}
                   onChange={(e) => setFamName(e.target.value)}
                   className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
