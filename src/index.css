@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: Verdana, Geneva, Tahoma, sans-serif;
+    background-color: #F3F5F7;
+    color: #31313D;
+  }
+}
