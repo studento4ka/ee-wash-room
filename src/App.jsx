@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
-  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck, RefreshCw, Users, X, LifeBuoy
+  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck, RefreshCw, Users, X, LifeBuoy, Briefcase, HeartHandshake, ArrowLeft
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -41,14 +41,24 @@ export default function App() {
   const [bookings, setBookings] = useState([]);
 
   // Стан онбордингу
-  const [authStep, setAuthStep] = useState('phone'); // 'phone' | 'select_employee' | 'room'
+  // 'phone' | 'choose_role' | 'select_employee' | 'family_register' | 'room'
+  const [authStep, setAuthStep] = useState('phone');
+  const [enteredPhone, setEnteredPhone] = useState('');
   const [manualPhone, setManualPhone] = useState('');
   const [matchedEmployee, setMatchedEmployee] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roomInput, setRoomInput] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Модалка додавання члена сім'ї
+  // Поля самостійної реєстрації члена сім'ї
+  const [regFamName, setRegFamName] = useState('');
+  const [regFamPhone, setRegFamPhone] = useState('');
+  const [regFamRoom, setRegFamRoom] = useState('');
+  const [regFamRelation, setRegFamRelation] = useState('Дружина');
+  const [regSponsorId, setRegSponsorId] = useState('');
+  const [sponsorSearch, setSponsorSearch] = useState('');
+
+  // Модалка додавання члена сім'ї з головного екрана
   const [showFamilyModal, setShowFamilyModal] = useState(false);
   const [famName, setFamName] = useState('');
   const [famPhone, setFamPhone] = useState('');
@@ -76,6 +86,12 @@ export default function App() {
     }
     return person.full_name;
   };
+
+  // Тільки штатні співробітники EE (для вибору спонсора)
+  const coreEmployees = useMemo(
+    () => employees.filter((e) => !e.related_to_id),
+    [employees]
+  );
 
   useEffect(() => {
     if (tg) {
@@ -143,13 +159,16 @@ export default function App() {
   const processPhoneNumber = (rawPhone) => {
     setAuthError('');
     const norm = normalizePhone(rawPhone);
+    setEnteredPhone(norm);
+    setRegFamPhone(norm);
+
     const found = employees.find((e) => normalizePhone(e.phone) === norm);
     if (found) {
       setMatchedEmployee(found);
       setRoomInput(found.room_number || '');
       setAuthStep('room');
     } else {
-      setAuthStep('select_employee');
+      setAuthStep('choose_role');
     }
   };
 
@@ -160,7 +179,7 @@ export default function App() {
         if (sent && phone) {
           processPhoneNumber(phone);
         } else {
-          setAuthError('Не вдалося отримати контакт. Введи номер вручну або обери себе зі списку.');
+          setAuthError('Не вдалося отримати контакт. Введи номер вручну або продовжуй без номера.');
         }
       });
     } else {
@@ -168,6 +187,7 @@ export default function App() {
     }
   };
 
+  // Завершення входу для існуючого користувача (співробітника EE)
   const handleFinishOnboarding = async (e) => {
     e.preventDefault();
     if (!roomInput.trim() || !matchedEmployee) return;
@@ -180,6 +200,11 @@ export default function App() {
       photo_url: tgUser?.photo_url || matchedEmployee.photo_url || null,
       updated_at: new Date().toISOString(),
     };
+
+    // Якщо людина зайшла з нового номера, якого не було в базі — оновимо телефон
+    if (enteredPhone && enteredPhone.length >= 10) {
+      updates.phone = enteredPhone;
+    }
 
     const { data, error } = await supabase
       .from('employees')
@@ -197,7 +222,49 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  // --- ДОДАВАННЯ ЧЛЕНА СІМ'Ї ---
+  // Завершення реєстрації для члена сім'ї ("Я не працюю в EE")
+  const handleFamilySelfRegister = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    const normPhone = normalizePhone(regFamPhone || enteredPhone);
+    if (!regFamName.trim() || !regFamRoom.trim() || !regSponsorId || normPhone.length < 10) {
+      setAuthError('Заповни всі поля, коректний номер телефону та обери співробітника EE.');
+      return;
+    }
+
+    setBusyAction(true);
+    const { data, error } = await supabase
+      .from('employees')
+      .insert({
+        full_name: regFamName.trim(),
+        phone: normPhone,
+        room_number: regFamRoom.trim(),
+        related_to_id: regSponsorId,
+        relation_label: regFamRelation,
+        tg_id: tgUser?.id || null,
+        username: tgUser?.username || null,
+        photo_url: tgUser?.photo_url || null,
+      })
+      .select()
+      .single();
+
+    setBusyAction(false);
+    if (error) {
+      if (error.code === '23505') {
+        setAuthError('Цей номер телефону вже зареєстрований. Спробуй увійти за номером.');
+      } else {
+        setAuthError('Помилка реєстрації: ' + error.message);
+      }
+      return;
+    }
+
+    localStorage.setItem('ee_employee_id', data.id);
+    await fetchEmployees();
+    setCurrentUser(data);
+  };
+
+  // --- ДОДАВАННЯ ЧЛЕНА СІМ'Ї З ПРОФІЛЮ ---
   const openFamilyModal = () => {
     setFamName('');
     setFamPhone('');
@@ -226,7 +293,7 @@ export default function App() {
       full_name: famName.trim(),
       phone: normPhone,
       room_number: famRoom.trim(),
-      related_to_id: currentUser.id,
+      related_to_id: currentUser.related_to_id || currentUser.id,
       relation_label: famRelation,
     });
     setBusyAction(false);
@@ -360,9 +427,13 @@ export default function App() {
 
   // --- ЕКРАН ОНБОРДИНГУ ---
   if (!currentUser) {
-    const filteredEmployees = employees.filter((e) =>
-      formatPersonLabel(e).toLowerCase().includes(searchQuery.toLowerCase())
+    const filteredCoreEmployees = coreEmployees.filter((e) =>
+      e.full_name.toLowerCase().includes(searchQuery.toLowerCase())
     );
+    const filteredSponsors = coreEmployees.filter((e) =>
+      e.full_name.toLowerCase().includes(sponsorSearch.toLowerCase())
+    );
+    const selectedSponsorObj = coreEmployees.find((e) => e.id === regSponsorId);
 
     return (
       <div className="min-h-screen bg-[#F3F5F7] p-4 flex flex-col justify-center max-w-md mx-auto">
@@ -381,6 +452,7 @@ export default function App() {
             </div>
           </div>
 
+          {/* КРОК 1: ПОДЕЛИТИСЯ НОМЕРОМ */}
           {authStep === 'phone' && (
             <div className="space-y-4">
               <button
@@ -414,18 +486,84 @@ export default function App() {
               </div>
 
               <button
-                onClick={() => setAuthStep('select_employee')}
+                onClick={() => {
+                  setAuthError('');
+                  setAuthStep('choose_role');
+                }}
                 className="w-full text-center text-[11px] text-[#3764B0] underline pt-2"
               >
-                Мого номера немає у списку — обрати себе вручну
+                Мого номера немає у списку — продовжити
               </button>
             </div>
           )}
 
+          {/* КРОК 2: ВИБІР РОЛІ (Я ПРАЦІВНИК EE / Я НЕ ПРАЦЮЮ В EE) */}
+          {authStep === 'choose_role' && (
+            <div className="space-y-3">
+              <button
+                onClick={() => {
+                  setAuthError('');
+                  setAuthStep('phone');
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] mb-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Назад
+              </button>
+
+              <p className="text-xs font-bold text-[#31313D]">
+                Номер {enteredPhone ? `+${enteredPhone}` : ''} не знайдено в базі. Обери свій статус:
+              </p>
+
+              <button
+                onClick={() => {
+                  setAuthError('');
+                  setAuthStep('select_employee');
+                }}
+                className="w-full p-4 rounded-xl border-2 border-[#C2CCDB] hover:border-[#EA5C0B] bg-[#F3F5F7]/50 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#31313D] text-white flex items-center justify-center shrink-0">
+                  <Briefcase className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#31313D]">Я працівник EE</div>
+                  <div className="text-[11px] text-[#3D4552] mt-0.5">
+                    Знайти своє ПІБ у списку співробітників компанії
+                  </div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setAuthError('');
+                  setRegFamPhone(enteredPhone || manualPhone);
+                  setAuthStep('family_register');
+                }}
+                className="w-full p-4 rounded-xl border-2 border-[#C2CCDB] hover:border-[#EA5C0B] bg-[#F3F5F7]/50 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center shrink-0">
+                  <HeartHandshake className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#31313D]">Я не працюю в EE</div>
+                  <div className="text-[11px] text-[#3D4552] mt-0.5">
+                    Член сім'ї або родич співробітника компанії
+                  </div>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* КРОК 3А: СПИСОК СПІВРОБІТНИКІВ EE */}
           {authStep === 'select_employee' && (
             <div className="space-y-3">
+              <button
+                onClick={() => setAuthStep('choose_role')}
+                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Назад
+              </button>
               <p className="text-xs font-bold text-[#31313D]">
-                Номер не знайдено. Обери себе зі списку:
+                Обери себе зі списку співробітників EE:
               </p>
               <div className="relative">
                 <Search className="w-4 h-4 text-[#9299A2] absolute left-3 top-2.5" />
@@ -438,7 +576,7 @@ export default function App() {
                 />
               </div>
               <div className="max-h-60 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
-                {filteredEmployees.map((emp) => (
+                {filteredCoreEmployees.map((emp) => (
                   <button
                     key={emp.id}
                     onClick={() => {
@@ -448,7 +586,7 @@ export default function App() {
                     }}
                     className="w-full text-left px-3 py-2.5 hover:bg-[#EFB548]/25 text-xs text-[#31313D] flex items-center justify-between gap-2"
                   >
-                    <span>{formatPersonLabel(emp)}</span>
+                    <span>{emp.full_name}</span>
                     {emp.room_number && (
                       <span className="text-[11px] text-[#9299A2] shrink-0">кімн. {emp.room_number}</span>
                     )}
@@ -458,6 +596,149 @@ export default function App() {
             </div>
           )}
 
+          {/* КРОК 3Б: РЕЄСТРАЦІЯ ЧЛЕНА СІМ'Ї ("Я НЕ ПРАЦЮЮ В EE") */}
+          {authStep === 'family_register' && (
+            <form onSubmit={handleFamilySelfRegister} className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setAuthStep('choose_role')}
+                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Назад
+              </button>
+
+              <p className="text-xs font-bold text-[#31313D]">
+                Реєстрація члена сім'ї
+              </p>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                  Твоє ім'я та прізвище
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Наприклад: Іванка Савюк"
+                  value={regFamName}
+                  onChange={(e) => setRegFamName(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                    Номер телефону
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="+380..."
+                    value={regFamPhone}
+                    onChange={(e) => setRegFamPhone(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-[#F3F5F7] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                    Номер кімнати
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="204"
+                    value={regFamRoom}
+                    onChange={(e) => setRegFamRoom(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                  Ким ти доводишся співробітнику EE?
+                </label>
+                <select
+                  value={regFamRelation}
+                  onChange={(e) => setRegFamRelation(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white focus:outline-none focus:border-[#EA5C0B]"
+                >
+                  {RELATIONS.map((rel) => (
+                    <option key={rel} value={rel}>
+                      {rel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                  Обери співробітника EE (родинний зв'язок):
+                </label>
+                {selectedSponsorObj ? (
+                  <div className="p-2.5 bg-[#EFB548]/25 border border-[#EA5C0B] rounded-xl flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#31313D]">{selectedSponsorObj.full_name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setRegSponsorId('')}
+                      className="text-[11px] text-[#3764B0] underline"
+                    >
+                      Змінити
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#9299A2] absolute left-2.5 top-2.5" />
+                      <input
+                        type="text"
+                        placeholder="Пошук співробітника..."
+                        value={sponsorSearch}
+                        onChange={(e) => setSponsorSearch(e.target.value)}
+                        className="w-full pl-8 pr-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                      />
+                    </div>
+                    <div className="max-h-36 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
+                      {filteredSponsors.map((emp) => (
+                        <button
+                          type="button"
+                          key={emp.id}
+                          onClick={() => {
+                            setRegSponsorId(emp.id);
+                            if (!regFamRoom && emp.room_number) {
+                              setRegFamRoom(emp.room_number);
+                            }
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-[#EFB548]/25 text-xs text-[#31313D]"
+                        >
+                          {emp.full_name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {selectedSponsorObj && (
+                <p className="text-[10px] text-[#3D4552] bg-[#F3F5F7] p-2 rounded-lg">
+                  У додатку відображатиметься як:{' '}
+                  <strong className="text-[#31313D]">
+                    {regFamName.trim() || "Ім'я"} ({regFamRelation} {selectedSponsorObj.full_name})
+                  </strong>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition"
+              >
+                {busyAction ? 'Реєстрація...' : 'Завершити та увійти'}
+              </button>
+            </form>
+          )}
+
+          {/* КРОК 4: ПІДТВЕРДЖЕННЯ КІМНАТИ ДЛЯ СПІВРОБІТНИКА */}
           {authStep === 'room' && matchedEmployee && (
             <form onSubmit={handleFinishOnboarding} className="space-y-4">
               <div className="p-3 bg-[#EFB548]/25 border border-[#EA5C0B]/40 rounded-xl flex items-center gap-3">
@@ -521,7 +802,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
-      {/* Шапка профілю у корпоративному NIGHT CORE (#31313D) з оранжевим акцентом */}
+      {/* Шапка профілю */}
       <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
           {currentUser.photo_url ? (
@@ -881,7 +1162,7 @@ export default function App() {
         </section>
       </main>
 
-      {/* ФУТЕР З МАЛЕНЬКИМ ЛОГОТИПОМ КОМПАНІЇ ТА КНОПКОЮ ПІДТРИМКИ */}
+      {/* ФУТЕР */}
       <footer className="px-4 pt-2 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
         <div className="flex items-center gap-2">
           <img
@@ -903,7 +1184,7 @@ export default function App() {
         </a>
       </footer>
 
-      {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї */}
+      {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї З ПРОФІЛЮ */}
       {showFamilyModal && (
         <div className="fixed inset-0 bg-[#31313D]/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-[#C2CCDB] w-full max-w-sm p-5 shadow-xl">
