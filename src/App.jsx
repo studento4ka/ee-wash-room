@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
-  RefreshCw, Users, X, LifeBuoy, Briefcase, HeartHandshake, ArrowLeft, History, ArrowRightLeft
+  RefreshCw, LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -39,8 +39,6 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
-const RELATIONS = ['Дружина', 'Чоловік', 'Дитина', 'Мама', 'Тато', 'Брат / Сестра', 'Родич'];
-
 export default function App() {
   const tg = window.Telegram?.WebApp;
   const tgUser = tg?.initDataUnsafe?.user;
@@ -53,11 +51,11 @@ export default function App() {
   const [bookings, setBookings] = useState([]);
   const [nowTick, setNowTick] = useState(Date.now());
 
-  // Навігація основного екрана: 'queue' (черга) | 'history' (історія)
+  // Навігація основного екрана: 'queue' | 'history'
   const [mainView, setMainView] = useState('queue');
   const [historyFilter, setHistoryFilter] = useState('machines'); // 'machines' | 'key'
 
-  // Стан онбордингу
+  // Стан онбордингу: 'phone' | 'choose_role' | 'select_employee' | 'guest_register' | 'room'
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
   const [manualPhone, setManualPhone] = useState('');
@@ -66,61 +64,18 @@ export default function App() {
   const [roomInput, setRoomInput] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Реєстрація члена сім'ї
-  const [regFamName, setRegFamName] = useState('');
-  const [regFamPhone, setRegFamPhone] = useState('');
-  const [regFamRoom, setRegFamRoom] = useState('');
-  const [regFamRelation, setRegFamRelation] = useState('Дружина');
-  const [regSponsorId, setRegSponsorId] = useState('');
-  const [sponsorSearch, setSponsorSearch] = useState('');
+  // Поля швидкої реєстрації для тих, хто не працює в EE
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestRoom, setGuestRoom] = useState('');
 
-  // Модалка додавання сім'ї
-  const [showFamilyModal, setShowFamilyModal] = useState(false);
-  const [famName, setFamName] = useState('');
-  const [famPhone, setFamPhone] = useState('');
-  const [famRoom, setFamRoom] = useState('');
-  const [famRelation, setFamRelation] = useState('Дружина');
-  const [famError, setFamError] = useState('');
-
-  // Черга
+  // Черга та бронювання
   const [activeTab, setActiveTab] = useState('washer');
   const [selectedDay, setSelectedDay] = useState('today');
   const [startTimeInput, setStartTimeInput] = useState('14:00');
   const [durationHours, setDurationHours] = useState(1.5);
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
-
-  // Отримуємо підпис родинного зв'язку окремим рядком (щоб не обрізалося!)
-  const getRelationSubtitle = (person) => {
-    if (!person || !person.related_to_id || !person.relation_label) return null;
-    const sponsor = employees.find((e) => e.id === person.related_to_id);
-    if (sponsor) {
-      return `${person.relation_label} — ${sponsor.full_name}`;
-    }
-    return person.relation_label;
-  };
-
-  // Отримуємо фото людини (або фото її чоловіка/дружини як резерв, якщо своє приховане)
-  const getPersonAvatar = (person) => {
-    if (!person) return null;
-    if (person.photo_url) return person.photo_url;
-    if (person.related_to_id) {
-      const sponsor = employees.find((e) => e.id === person.related_to_id);
-      if (sponsor?.photo_url) return sponsor.photo_url;
-    }
-    return null;
-  };
-
-  const formatPersonInline = (person) => {
-    if (!person) return '';
-    const rel = getRelationSubtitle(person);
-    return rel ? `${person.full_name} (${rel})` : person.full_name;
-  };
-
-  const coreEmployees = useMemo(
-    () => employees.filter((e) => !e.related_to_id),
-    [employees]
-  );
 
   // Оновлюємо поточний час кожні 30 сек для автоматичного переходу в історію
   useEffect(() => {
@@ -164,7 +119,6 @@ export default function App() {
       );
       if (found && found.room_number) {
         setCurrentUser(found);
-        // Оновлюємо аватарку та username при кожному вході, якщо вони змінилися в ТГ
         if (tgUser && (tgUser.photo_url !== found.photo_url || tgUser.username !== found.username)) {
           supabase
             .from('employees')
@@ -201,7 +155,6 @@ export default function App() {
   };
 
   const fetchBookings = async () => {
-    // Завантажуємо записи за останні 7 днів + всі майбутні (для історії та графіка)
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
     const { data } = await supabase
@@ -217,7 +170,7 @@ export default function App() {
     setAuthError('');
     const norm = normalizePhone(rawPhone);
     setEnteredPhone(norm);
-    setRegFamPhone(norm);
+    setGuestPhone(norm);
 
     const found = employees.find((e) => normalizePhone(e.phone) === norm);
     if (found) {
@@ -244,6 +197,7 @@ export default function App() {
     }
   };
 
+  // Завершення входу для співробітника зі списку
   const handleFinishOnboarding = async (e) => {
     e.preventDefault();
     if (!roomInput.trim() || !matchedEmployee) return;
@@ -277,13 +231,14 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  const handleFamilySelfRegister = async (e) => {
+  // Швидка реєстрація для того, хто не працює в EE (просто ім'я, телефон та кімната)
+  const handleGuestRegister = async (e) => {
     e.preventDefault();
     setAuthError('');
 
-    const normPhone = normalizePhone(regFamPhone || enteredPhone);
-    if (!regFamName.trim() || !regFamRoom.trim() || !regSponsorId || normPhone.length < 10) {
-      setAuthError('Заповни всі поля, коректний номер телефону та обери співробітника EE.');
+    const normPhone = normalizePhone(guestPhone || enteredPhone);
+    if (!guestName.trim() || !guestRoom.trim() || normPhone.length < 10) {
+      setAuthError("Заповни ім'я, коректний номер телефону та номер кімнати.");
       return;
     }
 
@@ -291,11 +246,9 @@ export default function App() {
     const { data, error } = await supabase
       .from('employees')
       .insert({
-        full_name: regFamName.trim(),
+        full_name: guestName.trim(),
         phone: normPhone,
-        room_number: regFamRoom.trim(),
-        related_to_id: regSponsorId,
-        relation_label: regFamRelation,
+        room_number: guestRoom.trim(),
         tg_id: tgUser?.id || null,
         username: tgUser?.username || null,
         photo_url: tgUser?.photo_url || null,
@@ -306,7 +259,7 @@ export default function App() {
     setBusyAction(false);
     if (error) {
       if (error.code === '23505') {
-        setAuthError('Цей номер телефону вже зареєстрований. Спробуй увійти за номером.');
+        setAuthError('Цей номер телефону вже є в базі. Спробуй увійти за номером.');
       } else {
         setAuthError('Помилка реєстрації: ' + error.message);
       }
@@ -316,53 +269,6 @@ export default function App() {
     localStorage.setItem('ee_employee_id', data.id);
     await fetchEmployees();
     setCurrentUser(data);
-  };
-
-  // --- ДОДАВАННЯ ЧЛЕНА СІМ'Ї З ПРОФІЛЮ ---
-  const openFamilyModal = () => {
-    setFamName('');
-    setFamPhone('');
-    setFamRoom(currentUser?.room_number || '');
-    setFamRelation('Дружина');
-    setFamError('');
-    setShowFamilyModal(true);
-  };
-
-  const handleAddFamilyMember = async (e) => {
-    e.preventDefault();
-    setFamError('');
-    if (!famName.trim() || !famPhone.trim() || !famRoom.trim()) {
-      setFamError('Заповни всі поля');
-      return;
-    }
-
-    const normPhone = normalizePhone(famPhone);
-    if (normPhone.length < 10) {
-      setFamError('Вкажи коректний номер телефону');
-      return;
-    }
-
-    setBusyAction(true);
-    const { error } = await supabase.from('employees').insert({
-      full_name: famName.trim(),
-      phone: normPhone,
-      room_number: famRoom.trim(),
-      related_to_id: currentUser.related_to_id || currentUser.id,
-      relation_label: famRelation,
-    });
-    setBusyAction(false);
-
-    if (error) {
-      if (error.code === '23505') {
-        setFamError('Цей номер телефону вже є в базі.');
-      } else {
-        setFamError('Помилка додавання: ' + error.message);
-      }
-      return;
-    }
-
-    await fetchEmployees();
-    setShowFamilyModal(false);
   };
 
   // --- ДІЇ З КЛЮЧЕМ + ЗАПИС В ІСТОРІЮ ---
@@ -449,7 +355,7 @@ export default function App() {
     if (conflict) {
       setBookingMsg({
         type: 'error',
-        text: `Час перетинається з бронюванням: ${formatPersonInline(conflict.employee)} (${formatTime(conflict.start_time)}–${formatTime(conflict.end_time)})`,
+        text: `Час перетинається з бронюванням: ${conflict.employee?.full_name} (${formatTime(conflict.start_time)}–${formatTime(conflict.end_time)})`,
       });
       return;
     }
@@ -476,7 +382,6 @@ export default function App() {
     fetchBookings();
   };
 
-  // Тільки АКТИВНІ та МАЙБУТНІ слоти для графіка (ті, що минули, йдуть в історію)
   const activeScheduleBookings = useMemo(() => {
     const target = new Date(nowTick);
     if (selectedDay === 'tomorrow') target.setDate(target.getDate() + 1);
@@ -490,7 +395,6 @@ export default function App() {
     );
   }, [bookings, activeTab, selectedDay, nowTick]);
 
-  // ІСТОРІЯ замовлень (усі слоти, час яких уже минув, від нових до старих)
   const completedBookingsHistory = useMemo(() => {
     return bookings
       .filter((b) => new Date(b.end_time).getTime() <= nowTick)
@@ -517,13 +421,9 @@ export default function App() {
 
   // --- ЕКРАН ОНБОРДИНГУ ---
   if (!currentUser) {
-    const filteredCoreEmployees = coreEmployees.filter((e) =>
+    const filteredEmployees = employees.filter((e) =>
       e.full_name.toLowerCase().includes(searchQuery.toLowerCase())
     );
-    const filteredSponsors = coreEmployees.filter((e) =>
-      e.full_name.toLowerCase().includes(sponsorSearch.toLowerCase())
-    );
-    const selectedSponsorObj = coreEmployees.find((e) => e.id === regSponsorId);
 
     return (
       <div className="min-h-screen bg-[#F3F5F7] p-4 flex flex-col justify-center max-w-md mx-auto">
@@ -599,7 +499,7 @@ export default function App() {
               </button>
 
               <p className="text-xs font-bold text-[#31313D]">
-                Номер {enteredPhone ? `+${enteredPhone}` : ''} не знайдено в базі. Обери свій статус:
+                Номер {enteredPhone ? `+${enteredPhone}` : ''} не знайдено в базі. Обери свій варіант:
               </p>
 
               <button
@@ -615,7 +515,7 @@ export default function App() {
                 <div>
                   <div className="text-xs font-bold text-[#31313D]">Я працівник EE</div>
                   <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    Знайти своє ПІБ у списку співробітників компанії
+                    Обрати своє ПІБ зі списку співробітників
                   </div>
                 </div>
               </button>
@@ -623,18 +523,18 @@ export default function App() {
               <button
                 onClick={() => {
                   setAuthError('');
-                  setRegFamPhone(enteredPhone || manualPhone);
-                  setAuthStep('family_register');
+                  setGuestPhone(enteredPhone || manualPhone);
+                  setAuthStep('guest_register');
                 }}
                 className="w-full p-4 rounded-xl border-2 border-[#C2CCDB] hover:border-[#EA5C0B] bg-[#F3F5F7]/50 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
               >
                 <div className="w-10 h-10 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center shrink-0">
-                  <HeartHandshake className="w-5 h-5" />
+                  <UserPlus className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-[#31313D]">Я не працюю в EE</div>
                   <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    Член сім'ї або родич співробітника компанії
+                    Швидка реєстрація (ім'я та номер кімнати)
                   </div>
                 </div>
               </button>
@@ -650,7 +550,7 @@ export default function App() {
                 <ArrowLeft className="w-3.5 h-3.5" /> Назад
               </button>
               <p className="text-xs font-bold text-[#31313D]">
-                Обери себе зі списку співробітників EE:
+                Обери себе зі списку:
               </p>
               <div className="relative">
                 <Search className="w-4 h-4 text-[#9299A2] absolute left-3 top-2.5" />
@@ -663,7 +563,7 @@ export default function App() {
                 />
               </div>
               <div className="max-h-60 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
-                {filteredCoreEmployees.map((emp) => (
+                {filteredEmployees.map((emp) => (
                   <button
                     key={emp.id}
                     onClick={() => {
@@ -683,8 +583,8 @@ export default function App() {
             </div>
           )}
 
-          {authStep === 'family_register' && (
-            <form onSubmit={handleFamilySelfRegister} className="space-y-3">
+          {authStep === 'guest_register' && (
+            <form onSubmit={handleGuestRegister} className="space-y-3">
               <button
                 type="button"
                 onClick={() => setAuthStep('choose_role')}
@@ -693,18 +593,18 @@ export default function App() {
                 <ArrowLeft className="w-3.5 h-3.5" /> Назад
               </button>
 
-              <p className="text-xs font-bold text-[#31313D]">Реєстрація члена сім'ї</p>
+              <p className="text-xs font-bold text-[#31313D]">Реєстрація</p>
 
               <div>
                 <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Твоє ім'я та прізвище
+                  Ім'я та прізвище
                 </label>
                 <input
                   type="text"
                   required
                   placeholder="Наприклад: Іванка Савюк"
-                  value={regFamName}
-                  onChange={(e) => setRegFamName(e.target.value)}
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
                   className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                 />
               </div>
@@ -718,8 +618,8 @@ export default function App() {
                     type="tel"
                     required
                     placeholder="+380..."
-                    value={regFamPhone}
-                    onChange={(e) => setRegFamPhone(e.target.value)}
+                    value={guestPhone}
+                    onChange={(e) => setGuestPhone(e.target.value)}
                     className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-[#F3F5F7] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
@@ -731,93 +631,19 @@ export default function App() {
                     type="text"
                     required
                     placeholder="204"
-                    value={regFamRoom}
-                    onChange={(e) => setRegFamRoom(e.target.value)}
+                    value={guestRoom}
+                    onChange={(e) => setGuestRoom(e.target.value)}
                     className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Ким ти доводишся співробітнику EE?
-                </label>
-                <select
-                  value={regFamRelation}
-                  onChange={(e) => setRegFamRelation(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white focus:outline-none focus:border-[#EA5C0B]"
-                >
-                  {RELATIONS.map((rel) => (
-                    <option key={rel} value={rel}>
-                      {rel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Обери співробітника EE (родинний зв'язок):
-                </label>
-                {selectedSponsorObj ? (
-                  <div className="p-2.5 bg-[#EFB548]/25 border border-[#EA5C0B] rounded-xl flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#31313D]">{selectedSponsorObj.full_name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setRegSponsorId('')}
-                      className="text-[11px] text-[#3764B0] underline"
-                    >
-                      Змінити
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-[#9299A2] absolute left-2.5 top-2.5" />
-                      <input
-                        type="text"
-                        placeholder="Пошук співробітника..."
-                        value={sponsorSearch}
-                        onChange={(e) => setSponsorSearch(e.target.value)}
-                        className="w-full pl-8 pr-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                      />
-                    </div>
-                    <div className="max-h-36 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
-                      {filteredSponsors.map((emp) => (
-                        <button
-                          type="button"
-                          key={emp.id}
-                          onClick={() => {
-                            setRegSponsorId(emp.id);
-                            if (!regFamRoom && emp.room_number) {
-                              setRegFamRoom(emp.room_number);
-                            }
-                          }}
-                          className="w-full text-left px-3 py-2 hover:bg-[#EFB548]/25 text-xs text-[#31313D]"
-                        >
-                          {emp.full_name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {selectedSponsorObj && (
-                <p className="text-[10px] text-[#3D4552] bg-[#F3F5F7] p-2 rounded-lg">
-                  У додатку відображатиметься як:{' '}
-                  <strong className="text-[#31313D]">
-                    {regFamName.trim() || "Ім'я"} ({regFamRelation} — {selectedSponsorObj.full_name})
-                  </strong>
-                </p>
-              )}
-
               <button
                 type="submit"
                 disabled={busyAction}
-                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition"
+                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition mt-2"
               >
-                {busyAction ? 'Реєстрація...' : 'Завершити та увійти'}
+                {busyAction ? 'Збереження...' : 'Продовжити'}
               </button>
             </form>
           )}
@@ -828,7 +654,7 @@ export default function App() {
                 <UserCheck className="w-5 h-5 text-[#EA5C0B] shrink-0" />
                 <div>
                   <div className="text-[11px] text-[#EA5C0B] font-bold">Знайдено у списку</div>
-                  <div className="font-bold text-[#31313D] text-xs">{formatPersonInline(matchedEmployee)}</div>
+                  <div className="font-bold text-[#31313D] text-xs">{matchedEmployee.full_name}</div>
                 </div>
               </div>
 
@@ -881,18 +707,15 @@ export default function App() {
   // --- ГОЛОВНИЙ ЕКРАН ---
   const isKeyMine = keyStatus?.is_taken && keyStatus?.holder_id === currentUser.id;
   const holder = keyStatus?.holder;
-  const holderAvatar = getPersonAvatar(holder);
-  const holderRelation = getRelationSubtitle(holder);
-  const currentUserAvatar = getPersonAvatar(currentUser);
 
   return (
     <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
       {/* Шапка профілю */}
       <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
-          {currentUserAvatar ? (
+          {currentUser.photo_url ? (
             <img
-              src={currentUserAvatar}
+              src={currentUser.photo_url}
               alt=""
               className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shrink-0"
             />
@@ -906,36 +729,26 @@ export default function App() {
               {currentUser.full_name}
             </div>
             <div className="text-[11px] text-[#C2CCDB] truncate">
-              {getRelationSubtitle(currentUser) ? `${getRelationSubtitle(currentUser)} • ` : ''}
-              Кімн. №{currentUser.room_number}
+              Кімната №{currentUser.room_number}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={openFamilyModal}
-            className="text-[11px] bg-[#EA5C0B] hover:bg-[#EA5C0B]/90 text-white font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition"
-          >
-            <Users className="w-3.5 h-3.5" />
-            + Сім'я
-          </button>
-          <button
-            onClick={() => {
-              setMatchedEmployee(currentUser);
-              setRoomInput(currentUser.room_number || '');
-              setAuthStep('room');
-              setCurrentUser(null);
-            }}
-            className="text-[11px] text-[#C2CCDB] hover:text-white px-2 py-1.5 rounded-lg border border-[#9299A2]/40 transition"
-          >
-            Кімн.
-          </button>
-        </div>
+        <button
+          onClick={() => {
+            setMatchedEmployee(currentUser);
+            setRoomInput(currentUser.room_number || '');
+            setAuthStep('room');
+            setCurrentUser(null);
+          }}
+          className="text-[11px] text-[#C2CCDB] hover:text-white px-2.5 py-1.5 rounded-lg border border-[#9299A2]/40 transition shrink-0"
+        >
+          Змінити кімнату
+        </button>
       </header>
 
       <main className="p-4 space-y-4 flex-1">
-        {/* БЛОК 1: СТАТУС КЛЮЧА */}
+        {/* БЛОК 1: СТАТУС КЛЮЧА (У ДВЕРЯХ / НА РУКАХ) */}
         <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -949,14 +762,14 @@ export default function App() {
                   : 'bg-[#CBDCD7]/60 text-[#063025]'
               }`}
             >
-              {keyStatus?.is_taken ? 'На руках' : 'На рецепції'}
+              {keyStatus?.is_taken ? 'На руках' : 'У дверях'}
             </span>
           </div>
 
           {!keyStatus?.is_taken ? (
             <div className="space-y-3">
               <p className="text-xs text-[#3D4552]">
-                Ключ зараз має бути на рецепції. Візьми його та відміть у додатку.
+                Ключ зараз має бути в дверях побутової кімнати. Якщо забираєш його з собою — відміть у додатку.
               </p>
               <button
                 onClick={handleTakeKey}
@@ -969,11 +782,11 @@ export default function App() {
               <div className="text-center">
                 <a
                   href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(
-                    'Хто зараз з ключем від побутової кімнати? На рецепції його немає 🙏'
+                    'Хто зараз з ключем від побутової кімнати? У дверях його немає 🙏'
                   )}`}
                   className="text-[11px] text-[#3764B0] hover:underline"
                 >
-                  Ключа немає на рецепції? Написати в групу
+                  Ключа немає в дверях? Написати в групу
                 </a>
               </div>
             </div>
@@ -981,9 +794,9 @@ export default function App() {
             <div className="space-y-3">
               <div className="p-3 bg-[#F3F5F7] border border-[#E0E5EB] rounded-xl flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  {holderAvatar ? (
+                  {holder?.photo_url ? (
                     <img
-                      src={holderAvatar}
+                      src={holder.photo_url}
                       alt=""
                       className="w-10 h-10 rounded-full object-cover border border-[#EA5C0B]/40 shrink-0"
                     />
@@ -993,14 +806,9 @@ export default function App() {
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="font-bold text-xs text-[#31313D] leading-snug">
+                    <div className="font-bold text-xs text-[#31313D] truncate">
                       {holder?.full_name}
                     </div>
-                    {holderRelation && (
-                      <div className="text-[11px] font-semibold text-[#EA5C0B] leading-tight mt-0.5">
-                        {holderRelation}
-                      </div>
-                    )}
                     <div className="text-[11px] text-[#3D4552] mt-0.5">
                       Кімната №{holder?.room_number} • {timeAgo(keyStatus.taken_at)}
                     </div>
@@ -1031,7 +839,7 @@ export default function App() {
                   className="w-full py-3 bg-[#31313D] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-                  Повернув(ла) ключ на рецепцію
+                  Залишив(ла) ключ у дверях
                 </button>
               ) : (
                 <button
@@ -1120,7 +928,7 @@ export default function App() {
                     Зараз зайнято до {formatTime(currentActiveMachineBooking.end_time)}
                   </div>
                   <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    {formatPersonInline(currentActiveMachineBooking.employee)} (кімн.{' '}
+                    {currentActiveMachineBooking.employee?.full_name} (кімн.{' '}
                     {currentActiveMachineBooking.employee?.room_number})
                   </div>
                 </div>
@@ -1234,8 +1042,7 @@ export default function App() {
                 <div className="space-y-2">
                   {activeScheduleBookings.map((b) => {
                     const isMine = b.employee_id === currentUser.id;
-                    const personAvatar = getPersonAvatar(b.employee);
-                    const relSubtitle = getRelationSubtitle(b.employee);
+                    const personAvatar = b.employee?.photo_url;
 
                     return (
                       <div
@@ -1263,14 +1070,9 @@ export default function App() {
                             <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#C2CCDB] rounded-md text-[10px] font-bold text-[#31313D]">
                               {formatTime(b.start_time)}–{formatTime(b.end_time)}
                             </div>
-                            <div className="text-xs font-bold text-[#31313D] leading-snug">
+                            <div className="text-xs font-bold text-[#31313D] truncate">
                               {b.employee?.full_name}
                             </div>
-                            {relSubtitle && (
-                              <div className="text-[11px] font-semibold text-[#EA5C0B] leading-tight mt-0.5">
-                                {relSubtitle}
-                              </div>
-                            )}
                             <div className="text-[11px] text-[#3D4552] mt-0.5">
                               Кімната №{b.employee?.room_number}
                             </div>
@@ -1345,8 +1147,7 @@ export default function App() {
                 ) : (
                   completedBookingsHistory.map((b) => {
                     const isWasher = b.resource === 'washer';
-                    const personAvatar = getPersonAvatar(b.employee);
-                    const relSubtitle = getRelationSubtitle(b.employee);
+                    const personAvatar = b.employee?.photo_url;
 
                     return (
                       <div
@@ -1392,14 +1193,9 @@ export default function App() {
                               </span>
                             </div>
 
-                            <div className="text-xs font-bold text-[#31313D]">
+                            <div className="text-xs font-bold text-[#31313D] truncate">
                               {b.employee?.full_name}
                             </div>
-                            {relSubtitle && (
-                              <div className="text-[10px] font-semibold text-[#EA5C0B]">
-                                {relSubtitle}
-                              </div>
-                            )}
                             <div className="text-[11px] text-[#3D4552]">
                               Кімната №{b.employee?.room_number}
                             </div>
@@ -1419,8 +1215,7 @@ export default function App() {
                   </p>
                 ) : (
                   keyHistory.map((item) => {
-                    const empAvatar = getPersonAvatar(item.employee);
-                    const relSub = getRelationSubtitle(item.employee);
+                    const empAvatar = item.employee?.photo_url;
 
                     return (
                       <div
@@ -1449,7 +1244,7 @@ export default function App() {
                               )}
                               {item.action === 'returned' && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#CBDCD7]/70 text-[#063025]">
-                                  Повернув(ла) на рецепцію
+                                  Залишив(ла) у дверях
                                 </span>
                               )}
                               {item.action === 'intercepted' && (
@@ -1459,14 +1254,9 @@ export default function App() {
                               )}
                             </div>
 
-                            <div className="text-xs font-bold text-[#31313D]">
+                            <div className="text-xs font-bold text-[#31313D] truncate">
                               {item.employee?.full_name}
                             </div>
-                            {relSub && (
-                              <div className="text-[10px] font-semibold text-[#EA5C0B]">
-                                {relSub}
-                              </div>
-                            )}
                             {item.action === 'intercepted' && item.prev_holder && (
                               <div className="text-[10px] text-[#3D4552]">
                                 Забрав у: {item.prev_holder.full_name}
@@ -1509,106 +1299,6 @@ export default function App() {
           Підтримка
         </a>
       </footer>
-
-      {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї */}
-      {showFamilyModal && (
-        <div className="fixed inset-0 bg-[#31313D]/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#C2CCDB] w-full max-w-sm p-5 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#EA5C0B]" />
-                <h3 className="text-sm font-bold text-[#31313D]">Додати члена сім'ї</h3>
-              </div>
-              <button
-                onClick={() => setShowFamilyModal(false)}
-                className="p-1 text-[#9299A2] hover:text-[#31313D]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddFamilyMember} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Ім'я та прізвище
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Наприклад: Іванка Савюк"
-                  value={famName}
-                  onChange={(e) => setFamName(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Родинний зв'язок (хто вам ця людина)
-                </label>
-                <select
-                  value={famRelation}
-                  onChange={(e) => setFamRelation(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white focus:outline-none focus:border-[#EA5C0B]"
-                >
-                  {RELATIONS.map((rel) => (
-                    <option key={rel} value={rel}>
-                      {rel}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-[#9299A2] mt-1">
-                  У списках відобразиться як:{' '}
-                  <span className="text-[#31313D] font-bold">
-                    {famName.trim() || "Ім'я"} ({famRelation} — {currentUser.full_name})
-                  </span>
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                    Телефон
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="+380..."
-                    value={famPhone}
-                    onChange={(e) => setFamPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                    Номер кімнати
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="204"
-                    value={famRoom}
-                    onChange={(e) => setFamRoom(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                  />
-                </div>
-              </div>
-
-              {famError && (
-                <p className="text-xs text-[#D00000] bg-[#D00000]/10 p-2 rounded-lg">{famError}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={busyAction}
-                className="w-full py-2.5 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition mt-2"
-              >
-                {busyAction ? 'Додавання...' : 'Зберегти в базу'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
