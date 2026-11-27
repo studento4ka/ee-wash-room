@@ -14,6 +14,18 @@ const normalizePhone = (raw) => {
   return digits;
 };
 
+// Витягуємо 3 цифри після "4-" для редагування
+const extractRoomDigits = (room) => {
+  if (!room) return '';
+  return String(room).replace(/^4-/, '').replace(/\D/g, '').slice(0, 3);
+};
+
+// Форматуємо кімнату до стандарту "4-XXX"
+const formatRoomStandard = (digits) => {
+  const clean = String(digits || '').replace(/\D/g, '').slice(0, 3);
+  return clean.length === 3 ? `4-${clean}` : '';
+};
+
 const formatTime = (iso) => {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
@@ -39,6 +51,31 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
+// Окремий компонент поля вводу кімнати з незмінним префіксом "4-" і рівно 3 цифрами
+function RoomNumberInput({ valueDigits, onChangeDigits }) {
+  return (
+    <div className="flex items-center border border-[#C2CCDB] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
+      <span className="px-3 py-2.5 bg-[#E0E5EB] text-[#31313D] font-bold text-xs select-none border-r border-[#C2CCDB]">
+        4-
+      </span>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]{3}"
+        maxLength={3}
+        required
+        placeholder="204"
+        value={valueDigits}
+        onChange={(e) => {
+          const onlyThreeDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
+          onChangeDigits(onlyThreeDigits);
+        }}
+        className="w-full px-3 py-2.5 text-xs font-bold text-[#31313D] tracking-wider focus:outline-none"
+      />
+    </div>
+  );
+}
+
 export default function App() {
   const tg = window.Telegram?.WebApp;
   const tgUser = tg?.initDataUnsafe?.user;
@@ -61,13 +98,13 @@ export default function App() {
   const [manualPhone, setManualPhone] = useState('');
   const [matchedEmployee, setMatchedEmployee] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [roomInput, setRoomInput] = useState('');
+  const [roomDigits, setRoomDigits] = useState(''); // тільки 3 цифри після "4-"
   const [authError, setAuthError] = useState('');
 
   // Поля швидкої реєстрації для тих, хто не працює в EE
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
-  const [guestRoom, setGuestRoom] = useState('');
+  const [guestRoomDigits, setGuestRoomDigits] = useState(''); // тільки 3 цифри після "4-"
 
   // Черга та бронювання
   const [activeTab, setActiveTab] = useState('washer');
@@ -169,13 +206,17 @@ export default function App() {
   const processPhoneNumber = (rawPhone) => {
     setAuthError('');
     const norm = normalizePhone(rawPhone);
+    if (norm.length < 10) {
+      setAuthError('Введи коректний номер телефону.');
+      return;
+    }
     setEnteredPhone(norm);
     setGuestPhone(norm);
 
     const found = employees.find((e) => normalizePhone(e.phone) === norm);
     if (found) {
       setMatchedEmployee(found);
-      setRoomInput(found.room_number || '');
+      setRoomDigits(extractRoomDigits(found.room_number));
       setAuthStep('room');
     } else {
       setAuthStep('choose_role');
@@ -189,22 +230,27 @@ export default function App() {
         if (sent && phone) {
           processPhoneNumber(phone);
         } else {
-          setAuthError('Не вдалося отримати контакт. Введи номер вручну або продовжуй без номера.');
+          setAuthError('Не вдалося отримати контакт. Введи номер вручну нижче.');
         }
       });
     } else {
-      setAuthError('Відкрий додаток у Telegram або введи номер нижче для тесту.');
+      setAuthError('Відкрий додаток у Telegram або введи номер вручну нижче.');
     }
   };
 
   // Завершення входу для співробітника зі списку
   const handleFinishOnboarding = async (e) => {
     e.preventDefault();
-    if (!roomInput.trim() || !matchedEmployee) return;
+    setAuthError('');
+    const formattedRoom = formatRoomStandard(roomDigits);
+    if (!formattedRoom || !matchedEmployee) {
+      setAuthError('Введи 3 цифри номера кімнати після 4- (наприклад: 204).');
+      return;
+    }
     setBusyAction(true);
 
     const updates = {
-      room_number: roomInput.trim(),
+      room_number: formattedRoom,
       tg_id: tgUser?.id || matchedEmployee.tg_id || null,
       username: tgUser?.username || matchedEmployee.username || null,
       photo_url: tgUser?.photo_url || matchedEmployee.photo_url || null,
@@ -231,14 +277,16 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  // Швидка реєстрація для того, хто не працює в EE (просто ім'я, телефон та кімната)
+  // Швидка реєстрація для того, хто не працює в EE
   const handleGuestRegister = async (e) => {
     e.preventDefault();
     setAuthError('');
 
     const normPhone = normalizePhone(guestPhone || enteredPhone);
-    if (!guestName.trim() || !guestRoom.trim() || normPhone.length < 10) {
-      setAuthError("Заповни ім'я, коректний номер телефону та номер кімнати.");
+    const formattedRoom = formatRoomStandard(guestRoomDigits);
+
+    if (!guestName.trim() || normPhone.length < 10 || !formattedRoom) {
+      setAuthError("Вкажи ім'я, коректний номер телефону та 3 цифри кімнати після 4-.");
       return;
     }
 
@@ -248,7 +296,7 @@ export default function App() {
       .insert({
         full_name: guestName.trim(),
         phone: normPhone,
-        room_number: guestRoom.trim(),
+        room_number: formattedRoom,
         tg_id: tgUser?.id || null,
         username: tgUser?.username || null,
         photo_url: tgUser?.photo_url || null,
@@ -259,7 +307,7 @@ export default function App() {
     setBusyAction(false);
     if (error) {
       if (error.code === '23505') {
-        setAuthError('Цей номер телефону вже є в базі. Спробуй увійти за номером.');
+        setAuthError('Цей номер телефону вже є в базі. Повернись назад і увійди за номером.');
       } else {
         setAuthError('Помилка реєстрації: ' + error.message);
       }
@@ -421,8 +469,12 @@ export default function App() {
 
   // --- ЕКРАН ОНБОРДИНГУ ---
   if (!currentUser) {
-    const filteredEmployees = employees.filter((e) =>
-      e.full_name.toLowerCase().includes(searchQuery.toLowerCase())
+    // Показуємо ТІЛЬКИ ще не зареєстрованих співробітників (без room_number і без tg_id)
+    const unregisteredEmployees = employees.filter(
+      (e) =>
+        !e.room_number &&
+        !e.tg_id &&
+        e.full_name.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
     return (
@@ -473,16 +525,6 @@ export default function App() {
                   Далі
                 </button>
               </div>
-
-              <button
-                onClick={() => {
-                  setAuthError('');
-                  setAuthStep('choose_role');
-                }}
-                className="w-full text-center text-[11px] text-[#3764B0] underline pt-2"
-              >
-                Мого номера немає у списку — продовжити
-              </button>
             </div>
           )}
 
@@ -544,7 +586,10 @@ export default function App() {
           {authStep === 'select_employee' && (
             <div className="space-y-3">
               <button
-                onClick={() => setAuthStep('choose_role')}
+                onClick={() => {
+                  setAuthError('');
+                  setAuthStep('choose_role');
+                }}
                 className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Назад
@@ -563,22 +608,25 @@ export default function App() {
                 />
               </div>
               <div className="max-h-60 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
-                {filteredEmployees.map((emp) => (
-                  <button
-                    key={emp.id}
-                    onClick={() => {
-                      setMatchedEmployee(emp);
-                      setRoomInput(emp.room_number || '');
-                      setAuthStep('room');
-                    }}
-                    className="w-full text-left px-3 py-2.5 hover:bg-[#EFB548]/25 text-xs text-[#31313D] flex items-center justify-between gap-2"
-                  >
-                    <span>{emp.full_name}</span>
-                    {emp.room_number && (
-                      <span className="text-[11px] text-[#9299A2] shrink-0">кімн. {emp.room_number}</span>
-                    )}
-                  </button>
-                ))}
+                {unregisteredEmployees.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[#9299A2]">
+                    Незареєстрованих співробітників за цим запитом не знайдено
+                  </div>
+                ) : (
+                  unregisteredEmployees.map((emp) => (
+                    <button
+                      key={emp.id}
+                      onClick={() => {
+                        setMatchedEmployee(emp);
+                        setRoomDigits('');
+                        setAuthStep('room');
+                      }}
+                      className="w-full text-left px-3 py-2.5 hover:bg-[#EFB548]/25 text-xs text-[#31313D] flex items-center justify-between gap-2"
+                    >
+                      <span>{emp.full_name}</span>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -587,7 +635,10 @@ export default function App() {
             <form onSubmit={handleGuestRegister} className="space-y-3">
               <button
                 type="button"
-                onClick={() => setAuthStep('choose_role')}
+                onClick={() => {
+                  setAuthError('');
+                  setAuthStep('choose_role');
+                }}
                 className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Назад
@@ -620,20 +671,16 @@ export default function App() {
                     placeholder="+380..."
                     value={guestPhone}
                     onChange={(e) => setGuestPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-[#F3F5F7] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full px-3 py-2.5 border border-[#C2CCDB] rounded-xl text-xs bg-[#F3F5F7] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                    Номер кімнати
+                    Номер кімнати (3 цифри)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="204"
-                    value={guestRoom}
-                    onChange={(e) => setGuestRoom(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                  <RoomNumberInput
+                    valueDigits={guestRoomDigits}
+                    onChangeDigits={setGuestRoomDigits}
                   />
                 </div>
               </div>
@@ -660,15 +707,11 @@ export default function App() {
 
               <div>
                 <label className="block text-xs font-bold text-[#31313D] mb-1">
-                  Вкажи номер твоєї кімнати:
+                  Вкажи номер твоєї кімнати (3 цифри після 4-):
                 </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Наприклад: 204"
-                  value={roomInput}
-                  onChange={(e) => setRoomInput(e.target.value)}
-                  className="w-full px-3 py-2.5 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                <RoomNumberInput
+                  valueDigits={roomDigits}
+                  onChangeDigits={setRoomDigits}
                 />
               </div>
 
@@ -710,8 +753,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
-      {/* Шапка профілю */}
-      <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+      {/* Шапка профілю + назва санаторію */}
+      <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-10 shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
           {currentUser.photo_url ? (
             <img
@@ -734,17 +777,14 @@ export default function App() {
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            setMatchedEmployee(currentUser);
-            setRoomInput(currentUser.room_number || '');
-            setAuthStep('room');
-            setCurrentUser(null);
-          }}
-          className="text-[11px] text-[#C2CCDB] hover:text-white px-2.5 py-1.5 rounded-lg border border-[#9299A2]/40 transition shrink-0"
-        >
-          Змінити кімнату
-        </button>
+        <div className="text-right shrink-0 pl-2 border-l border-[#9299A2]/30">
+          <div className="text-[10px] font-bold tracking-wide text-[#EFB548] uppercase leading-tight">
+            ARDEN PALACE
+          </div>
+          <div className="text-[9px] text-[#C2CCDB] leading-tight">
+            Medical Resort &amp; SPA
+          </div>
+        </div>
       </header>
 
       <main className="p-4 space-y-4 flex-1">
