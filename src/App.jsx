@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
-  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck, RefreshCw, Users, X, LifeBuoy, Briefcase, HeartHandshake, ArrowLeft
+  MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
+  RefreshCw, Users, X, LifeBuoy, Briefcase, HeartHandshake, ArrowLeft, History, ArrowRightLeft
 } from 'lucide-react';
 import { supabase } from './supabase';
 
-// Нормалізація номера до 380XXXXXXXXX
 const normalizePhone = (raw) => {
   const digits = String(raw || '').replace(/\D/g, '');
   if (digits.startsWith('380') && digits.length === 12) return digits;
@@ -17,6 +17,17 @@ const normalizePhone = (raw) => {
 const formatTime = (iso) => {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+};
+
+const formatDateShort = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return 'Сьогодні';
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Вчора';
+  return d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
 };
 
 const timeAgo = (iso) => {
@@ -38,10 +49,15 @@ export default function App() {
   const [employees, setEmployees] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [keyStatus, setKeyStatus] = useState(null);
+  const [keyHistory, setKeyHistory] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  // Навігація основного екрана: 'queue' (черга) | 'history' (історія)
+  const [mainView, setMainView] = useState('queue');
+  const [historyFilter, setHistoryFilter] = useState('machines'); // 'machines' | 'key'
 
   // Стан онбордингу
-  // 'phone' | 'choose_role' | 'select_employee' | 'family_register' | 'room'
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
   const [manualPhone, setManualPhone] = useState('');
@@ -50,7 +66,7 @@ export default function App() {
   const [roomInput, setRoomInput] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Поля самостійної реєстрації члена сім'ї
+  // Реєстрація члена сім'ї
   const [regFamName, setRegFamName] = useState('');
   const [regFamPhone, setRegFamPhone] = useState('');
   const [regFamRoom, setRegFamRoom] = useState('');
@@ -58,7 +74,7 @@ export default function App() {
   const [regSponsorId, setRegSponsorId] = useState('');
   const [sponsorSearch, setSponsorSearch] = useState('');
 
-  // Модалка додавання члена сім'ї з головного екрана
+  // Модалка додавання сім'ї
   const [showFamilyModal, setShowFamilyModal] = useState(false);
   const [famName, setFamName] = useState('');
   const [famPhone, setFamPhone] = useState('');
@@ -66,32 +82,51 @@ export default function App() {
   const [famRelation, setFamRelation] = useState('Дружина');
   const [famError, setFamError] = useState('');
 
-  // Стан черги та бронювання
-  const [activeTab, setActiveTab] = useState('washer'); // 'washer' | 'dryer'
-  const [selectedDay, setSelectedDay] = useState('today'); // 'today' | 'tomorrow'
+  // Черга
+  const [activeTab, setActiveTab] = useState('washer');
+  const [selectedDay, setSelectedDay] = useState('today');
   const [startTimeInput, setStartTimeInput] = useState('14:00');
   const [durationHours, setDurationHours] = useState(1.5);
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  // Допоміжна функція для форматування імені з родинним зв'язком
-  const formatPersonLabel = (person) => {
-    if (!person) return '';
-    if (person.related_to_id && person.relation_label) {
-      const sponsor = employees.find((e) => e.id === person.related_to_id);
-      if (sponsor) {
-        return `${person.full_name} (${person.relation_label} ${sponsor.full_name})`;
-      }
-      return `${person.full_name} (${person.relation_label})`;
+  // Отримуємо підпис родинного зв'язку окремим рядком (щоб не обрізалося!)
+  const getRelationSubtitle = (person) => {
+    if (!person || !person.related_to_id || !person.relation_label) return null;
+    const sponsor = employees.find((e) => e.id === person.related_to_id);
+    if (sponsor) {
+      return `${person.relation_label} — ${sponsor.full_name}`;
     }
-    return person.full_name;
+    return person.relation_label;
   };
 
-  // Тільки штатні співробітники EE (для вибору спонсора)
+  // Отримуємо фото людини (або фото її чоловіка/дружини як резерв, якщо своє приховане)
+  const getPersonAvatar = (person) => {
+    if (!person) return null;
+    if (person.photo_url) return person.photo_url;
+    if (person.related_to_id) {
+      const sponsor = employees.find((e) => e.id === person.related_to_id);
+      if (sponsor?.photo_url) return sponsor.photo_url;
+    }
+    return null;
+  };
+
+  const formatPersonInline = (person) => {
+    if (!person) return '';
+    const rel = getRelationSubtitle(person);
+    return rel ? `${person.full_name} (${rel})` : person.full_name;
+  };
+
   const coreEmployees = useMemo(
     () => employees.filter((e) => !e.related_to_id),
     [employees]
   );
+
+  // Оновлюємо поточний час кожні 30 сек для автоматичного переходу в історію
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (tg) {
@@ -103,6 +138,7 @@ export default function App() {
     const channel = supabase
       .channel('wash-room-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'key_status' }, fetchKeyStatus)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'key_history' }, fetchKeyHistory)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, fetchBookings)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, fetchEmployees)
       .subscribe();
@@ -114,7 +150,7 @@ export default function App() {
 
   const loadAllData = async () => {
     setLoading(true);
-    await Promise.all([fetchEmployees(), fetchKeyStatus(), fetchBookings()]);
+    await Promise.all([fetchEmployees(), fetchKeyStatus(), fetchKeyHistory(), fetchBookings()]);
     setLoading(false);
   };
 
@@ -128,6 +164,17 @@ export default function App() {
       );
       if (found && found.room_number) {
         setCurrentUser(found);
+        // Оновлюємо аватарку та username при кожному вході, якщо вони змінилися в ТГ
+        if (tgUser && (tgUser.photo_url !== found.photo_url || tgUser.username !== found.username)) {
+          supabase
+            .from('employees')
+            .update({
+              photo_url: tgUser.photo_url || found.photo_url,
+              username: tgUser.username || found.username,
+            })
+            .eq('id', found.id)
+            .then();
+        }
       } else if (found && !found.room_number) {
         setMatchedEmployee(found);
         setAuthStep('room');
@@ -144,13 +191,23 @@ export default function App() {
     if (data) setKeyStatus(data);
   };
 
+  const fetchKeyHistory = async () => {
+    const { data } = await supabase
+      .from('key_history')
+      .select('*, employee:employees!key_history_employee_id_fkey(*), prev_holder:employees!key_history_previous_holder_id_fkey(*)')
+      .order('created_at', { ascending: false })
+      .limit(40);
+    if (data) setKeyHistory(data);
+  };
+
   const fetchBookings = async () => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // Завантажуємо записи за останні 7 днів + всі майбутні (для історії та графіка)
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
     const { data } = await supabase
       .from('bookings')
       .select('*, employee:employees(*)')
-      .gte('end_time', startOfToday.toISOString())
+      .gte('end_time', sevenDaysAgo.toISOString())
       .order('start_time', { ascending: true });
     if (data) setBookings(data);
   };
@@ -187,7 +244,6 @@ export default function App() {
     }
   };
 
-  // Завершення входу для існуючого користувача (співробітника EE)
   const handleFinishOnboarding = async (e) => {
     e.preventDefault();
     if (!roomInput.trim() || !matchedEmployee) return;
@@ -201,7 +257,6 @@ export default function App() {
       updated_at: new Date().toISOString(),
     };
 
-    // Якщо людина зайшла з нового номера, якого не було в базі — оновимо телефон
     if (enteredPhone && enteredPhone.length >= 10) {
       updates.phone = enteredPhone;
     }
@@ -222,7 +277,6 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  // Завершення реєстрації для члена сім'ї ("Я не працюю в EE")
   const handleFamilySelfRegister = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -311,36 +365,56 @@ export default function App() {
     setShowFamilyModal(false);
   };
 
-  // --- ДІЇ З КЛЮЧЕМ ---
+  // --- ДІЇ З КЛЮЧЕМ + ЗАПИС В ІСТОРІЮ ---
   const handleTakeKey = async () => {
     if (!currentUser || busyAction) return;
     setBusyAction(true);
-    await supabase
-      .from('key_status')
-      .update({
-        is_taken: true,
-        holder_id: currentUser.id,
-        taken_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', 1);
-    await fetchKeyStatus();
+
+    const isIntercept = keyStatus?.is_taken && keyStatus?.holder_id && keyStatus.holder_id !== currentUser.id;
+    const prevHolderId = isIntercept ? keyStatus.holder_id : null;
+
+    await Promise.all([
+      supabase
+        .from('key_status')
+        .update({
+          is_taken: true,
+          holder_id: currentUser.id,
+          taken_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1),
+      supabase.from('key_history').insert({
+        employee_id: currentUser.id,
+        action: isIntercept ? 'intercepted' : 'taken',
+        previous_holder_id: prevHolderId,
+      }),
+    ]);
+
+    await Promise.all([fetchKeyStatus(), fetchKeyHistory()]);
     setBusyAction(false);
   };
 
   const handleReturnKey = async () => {
     if (!currentUser || busyAction) return;
     setBusyAction(true);
-    await supabase
-      .from('key_status')
-      .update({
-        is_taken: false,
-        holder_id: null,
-        taken_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', 1);
-    await fetchKeyStatus();
+
+    await Promise.all([
+      supabase
+        .from('key_status')
+        .update({
+          is_taken: false,
+          holder_id: null,
+          taken_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1),
+      supabase.from('key_history').insert({
+        employee_id: currentUser.id,
+        action: 'returned',
+      }),
+    ]);
+
+    await Promise.all([fetchKeyStatus(), fetchKeyHistory()]);
     setBusyAction(false);
   };
 
@@ -357,6 +431,14 @@ export default function App() {
 
     const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
 
+    if (end.getTime() <= Date.now()) {
+      setBookingMsg({
+        type: 'error',
+        text: 'Цей час уже минув. Обери актуальний час.',
+      });
+      return;
+    }
+
     const conflict = bookings.find(
       (b) =>
         b.resource === activeTab &&
@@ -367,7 +449,7 @@ export default function App() {
     if (conflict) {
       setBookingMsg({
         type: 'error',
-        text: `Час перетинається з бронюванням: ${formatPersonLabel(conflict.employee)} (${formatTime(conflict.start_time)}–${formatTime(conflict.end_time)})`,
+        text: `Час перетинається з бронюванням: ${formatPersonInline(conflict.employee)} (${formatTime(conflict.start_time)}–${formatTime(conflict.end_time)})`,
       });
       return;
     }
@@ -394,27 +476,35 @@ export default function App() {
     fetchBookings();
   };
 
-  const filteredBookings = useMemo(() => {
-    const target = new Date();
+  // Тільки АКТИВНІ та МАЙБУТНІ слоти для графіка (ті, що минули, йдуть в історію)
+  const activeScheduleBookings = useMemo(() => {
+    const target = new Date(nowTick);
     if (selectedDay === 'tomorrow') target.setDate(target.getDate() + 1);
     const targetDateStr = target.toDateString();
 
     return bookings.filter(
       (b) =>
         b.resource === activeTab &&
-        new Date(b.start_time).toDateString() === targetDateStr
+        new Date(b.start_time).toDateString() === targetDateStr &&
+        new Date(b.end_time).getTime() > nowTick
     );
-  }, [bookings, activeTab, selectedDay]);
+  }, [bookings, activeTab, selectedDay, nowTick]);
+
+  // ІСТОРІЯ замовлень (усі слоти, час яких уже минув, від нових до старих)
+  const completedBookingsHistory = useMemo(() => {
+    return bookings
+      .filter((b) => new Date(b.end_time).getTime() <= nowTick)
+      .sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
+  }, [bookings, nowTick]);
 
   const currentActiveMachineBooking = useMemo(() => {
-    const now = new Date();
     return bookings.find(
       (b) =>
         b.resource === activeTab &&
-        new Date(b.start_time) <= now &&
-        new Date(b.end_time) > now
+        new Date(b.start_time).getTime() <= nowTick &&
+        new Date(b.end_time).getTime() > nowTick
     );
-  }, [bookings, activeTab]);
+  }, [bookings, activeTab, nowTick]);
 
   if (loading) {
     return (
@@ -452,7 +542,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* КРОК 1: ПОДЕЛИТИСЯ НОМЕРОМ */}
           {authStep === 'phone' && (
             <div className="space-y-4">
               <button
@@ -497,7 +586,6 @@ export default function App() {
             </div>
           )}
 
-          {/* КРОК 2: ВИБІР РОЛІ (Я ПРАЦІВНИК EE / Я НЕ ПРАЦЮЮ В EE) */}
           {authStep === 'choose_role' && (
             <div className="space-y-3">
               <button
@@ -553,7 +641,6 @@ export default function App() {
             </div>
           )}
 
-          {/* КРОК 3А: СПИСОК СПІВРОБІТНИКІВ EE */}
           {authStep === 'select_employee' && (
             <div className="space-y-3">
               <button
@@ -596,7 +683,6 @@ export default function App() {
             </div>
           )}
 
-          {/* КРОК 3Б: РЕЄСТРАЦІЯ ЧЛЕНА СІМ'Ї ("Я НЕ ПРАЦЮЮ В EE") */}
           {authStep === 'family_register' && (
             <form onSubmit={handleFamilySelfRegister} className="space-y-3">
               <button
@@ -607,9 +693,7 @@ export default function App() {
                 <ArrowLeft className="w-3.5 h-3.5" /> Назад
               </button>
 
-              <p className="text-xs font-bold text-[#31313D]">
-                Реєстрація члена сім'ї
-              </p>
+              <p className="text-xs font-bold text-[#31313D]">Реєстрація члена сім'ї</p>
 
               <div>
                 <label className="block text-[11px] font-bold text-[#31313D] mb-1">
@@ -723,7 +807,7 @@ export default function App() {
                 <p className="text-[10px] text-[#3D4552] bg-[#F3F5F7] p-2 rounded-lg">
                   У додатку відображатиметься як:{' '}
                   <strong className="text-[#31313D]">
-                    {regFamName.trim() || "Ім'я"} ({regFamRelation} {selectedSponsorObj.full_name})
+                    {regFamName.trim() || "Ім'я"} ({regFamRelation} — {selectedSponsorObj.full_name})
                   </strong>
                 </p>
               )}
@@ -738,14 +822,13 @@ export default function App() {
             </form>
           )}
 
-          {/* КРОК 4: ПІДТВЕРДЖЕННЯ КІМНАТИ ДЛЯ СПІВРОБІТНИКА */}
           {authStep === 'room' && matchedEmployee && (
             <form onSubmit={handleFinishOnboarding} className="space-y-4">
               <div className="p-3 bg-[#EFB548]/25 border border-[#EA5C0B]/40 rounded-xl flex items-center gap-3">
                 <UserCheck className="w-5 h-5 text-[#EA5C0B] shrink-0" />
                 <div>
                   <div className="text-[11px] text-[#EA5C0B] font-bold">Знайдено у списку</div>
-                  <div className="font-bold text-[#31313D] text-xs">{formatPersonLabel(matchedEmployee)}</div>
+                  <div className="font-bold text-[#31313D] text-xs">{formatPersonInline(matchedEmployee)}</div>
                 </div>
               </div>
 
@@ -779,7 +862,6 @@ export default function App() {
             </p>
           )}
 
-          {/* Кнопка підтримки на екрані входу */}
           <div className="mt-6 pt-4 border-t border-[#E0E5EB] flex items-center justify-center">
             <a
               href="https://t.me/y_uurih"
@@ -799,15 +881,18 @@ export default function App() {
   // --- ГОЛОВНИЙ ЕКРАН ---
   const isKeyMine = keyStatus?.is_taken && keyStatus?.holder_id === currentUser.id;
   const holder = keyStatus?.holder;
+  const holderAvatar = getPersonAvatar(holder);
+  const holderRelation = getRelationSubtitle(holder);
+  const currentUserAvatar = getPersonAvatar(currentUser);
 
   return (
     <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
       {/* Шапка профілю */}
       <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
-          {currentUser.photo_url ? (
+          {currentUserAvatar ? (
             <img
-              src={currentUser.photo_url}
+              src={currentUserAvatar}
               alt=""
               className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shrink-0"
             />
@@ -816,11 +901,14 @@ export default function App() {
               {currentUser.full_name.slice(0, 2)}
             </div>
           )}
-          <div className="truncate">
+          <div className="min-w-0">
             <div className="text-xs font-bold text-white leading-tight truncate">
-              {formatPersonLabel(currentUser)}
+              {currentUser.full_name}
             </div>
-            <div className="text-[11px] text-[#C2CCDB]">Кімната №{currentUser.room_number}</div>
+            <div className="text-[11px] text-[#C2CCDB] truncate">
+              {getRelationSubtitle(currentUser) ? `${getRelationSubtitle(currentUser)} • ` : ''}
+              Кімн. №{currentUser.room_number}
+            </div>
           </div>
         </div>
 
@@ -893,17 +981,26 @@ export default function App() {
             <div className="space-y-3">
               <div className="p-3 bg-[#F3F5F7] border border-[#E0E5EB] rounded-xl flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  {holder?.photo_url ? (
-                    <img src={holder.photo_url} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
+                  {holderAvatar ? (
+                    <img
+                      src={holderAvatar}
+                      alt=""
+                      className="w-10 h-10 rounded-full object-cover border border-[#EA5C0B]/40 shrink-0"
+                    />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-[#EA5C0B]/20 text-[#EA5C0B] font-bold flex items-center justify-center text-xs shrink-0">
                       {holder?.full_name?.slice(0, 2)}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="font-bold text-xs text-[#31313D] truncate">
-                      {formatPersonLabel(holder)}
+                    <div className="font-bold text-xs text-[#31313D] leading-snug">
+                      {holder?.full_name}
                     </div>
+                    {holderRelation && (
+                      <div className="text-[11px] font-semibold text-[#EA5C0B] leading-tight mt-0.5">
+                        {holderRelation}
+                      </div>
+                    )}
                     <div className="text-[11px] text-[#3D4552] mt-0.5">
                       Кімната №{holder?.room_number} • {timeAgo(keyStatus.taken_at)}
                     </div>
@@ -949,217 +1046,446 @@ export default function App() {
           )}
         </section>
 
-        {/* БЛОК 2: ЧЕРГА НА ПРАЛКУ ТА СУШКУ */}
-        <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs space-y-4">
-          <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
-            <button
-              onClick={() => {
-                setActiveTab('washer');
-                setBookingMsg(null);
-              }}
-              className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                activeTab === 'washer'
-                  ? 'bg-[#EA5C0B] text-white shadow-xs'
-                  : 'text-[#3D4552] hover:text-[#31313D]'
-              }`}
-            >
-              <WashingMachine className="w-4 h-4" />
-              Пральна машинка
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('dryer');
-                setBookingMsg(null);
-              }}
-              className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                activeTab === 'dryer'
-                  ? 'bg-[#EA5C0B] text-white shadow-xs'
-                  : 'text-[#3D4552] hover:text-[#31313D]'
-              }`}
-            >
-              <Wind className="w-4 h-4" />
-              Сушка
-            </button>
-          </div>
-
-          {/* Статус техніки зараз */}
-          <div
-            className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-              currentActiveMachineBooking
-                ? 'bg-[#EFB548]/30 border-[#EA5C0B]/50 text-[#31313D]'
-                : 'bg-[#CBDCD7]/50 border-[#508B7C] text-[#063025]'
+        {/* ПЕРЕМИКАЧ: АКТУАЛЬНИЙ ГРАФІК / ІСТОРІЯ */}
+        <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+          <button
+            onClick={() => setMainView('queue')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+              mainView === 'queue'
+                ? 'bg-[#31313D] text-white shadow-xs'
+                : 'text-[#3D4552] hover:text-[#31313D]'
             }`}
           >
-            {currentActiveMachineBooking ? (
-              <div>
-                <div className="font-bold">
-                  Зараз зайнято до {formatTime(currentActiveMachineBooking.end_time)}
-                </div>
-                <div className="text-[11px] text-[#3D4552] mt-0.5">
-                  {formatPersonLabel(currentActiveMachineBooking.employee)} (кімн.{' '}
-                  {currentActiveMachineBooking.employee?.room_number})
-                </div>
-              </div>
-            ) : (
-              <div className="font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-                Зараз вільно
-              </div>
-            )}
-          </div>
+            <Calendar className="w-3.5 h-3.5" />
+            Актуальний графік
+          </button>
+          <button
+            onClick={() => setMainView('history')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+              mainView === 'history'
+                ? 'bg-[#31313D] text-white shadow-xs'
+                : 'text-[#3D4552] hover:text-[#31313D]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            Історія
+          </button>
+        </div>
 
-          {/* Форма бронювання */}
-          <form onSubmit={handleCreateBooking} className="space-y-3 pt-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#31313D] flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-[#EA5C0B]" />
-                Забронювати слот
-              </span>
-              <div className="flex gap-1 bg-[#E0E5EB] p-0.5 rounded-lg text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDay('today')}
-                  className={`px-2.5 py-1 rounded-md font-bold transition ${
-                    selectedDay === 'today' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
-                  }`}
-                >
-                  Сьогодні
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDay('tomorrow')}
-                  className={`px-2.5 py-1 rounded-md font-bold transition ${
-                    selectedDay === 'tomorrow' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
-                  }`}
-                >
-                  Завтра
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] text-[#3D4552] mb-1">Початок</label>
-                <input
-                  type="time"
-                  required
-                  value={startTimeInput}
-                  onChange={(e) => setStartTimeInput(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-[#3D4552] mb-1">Тривалість</label>
-                <div className="grid grid-cols-3 gap-1">
-                  {[1, 1.5, 2].map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setDurationHours(h)}
-                      className={`py-2 rounded-xl text-[11px] font-bold border transition ${
-                        durationHours === h
-                          ? 'bg-[#31313D] text-white border-[#31313D]'
-                          : 'bg-white text-[#31313D] border-[#C2CCDB]'
-                      }`}
-                    >
-                      +{h} г
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busyAction}
-              className="w-full py-2.5 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Записатися в чергу
-            </button>
-
-            {bookingMsg && (
-              <div
-                className={`p-2.5 rounded-xl text-xs flex items-start gap-2 ${
-                  bookingMsg.type === 'error'
-                    ? 'bg-[#D00000]/10 text-[#D00000] border border-[#D00000]/30'
-                    : 'bg-[#CBDCD7]/60 text-[#063025] border border-[#508B7C]'
+        {mainView === 'queue' ? (
+          /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ */
+          <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+              <button
+                onClick={() => {
+                  setActiveTab('washer');
+                  setBookingMsg(null);
+                }}
+                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  activeTab === 'washer'
+                    ? 'bg-[#EA5C0B] text-white shadow-xs'
+                    : 'text-[#3D4552] hover:text-[#31313D]'
                 }`}
               >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{bookingMsg.text}</span>
+                <WashingMachine className="w-4 h-4" />
+                Пральна машинка
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTab('dryer');
+                  setBookingMsg(null);
+                }}
+                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  activeTab === 'dryer'
+                    ? 'bg-[#3764B0] text-white shadow-xs'
+                    : 'text-[#3D4552] hover:text-[#31313D]'
+                }`}
+              >
+                <Wind className="w-4 h-4" />
+                Сушка
+              </button>
+            </div>
+
+            {/* Статус техніки зараз */}
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+                currentActiveMachineBooking
+                  ? 'bg-[#EFB548]/30 border-[#EA5C0B]/50 text-[#31313D]'
+                  : 'bg-[#CBDCD7]/50 border-[#508B7C] text-[#063025]'
+              }`}
+            >
+              {currentActiveMachineBooking ? (
+                <div>
+                  <div className="font-bold">
+                    Зараз зайнято до {formatTime(currentActiveMachineBooking.end_time)}
+                  </div>
+                  <div className="text-[11px] text-[#3D4552] mt-0.5">
+                    {formatPersonInline(currentActiveMachineBooking.employee)} (кімн.{' '}
+                    {currentActiveMachineBooking.employee?.room_number})
+                  </div>
+                </div>
+              ) : (
+                <div className="font-bold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
+                  Зараз вільно
+                </div>
+              )}
+            </div>
+
+            {/* Форма бронювання */}
+            <form onSubmit={handleCreateBooking} className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#31313D] flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4 text-[#EA5C0B]" />
+                  Забронювати слот
+                </span>
+                <div className="flex gap-1 bg-[#E0E5EB] p-0.5 rounded-lg text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDay('today')}
+                    className={`px-2.5 py-1 rounded-md font-bold transition ${
+                      selectedDay === 'today' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
+                    }`}
+                  >
+                    Сьогодні
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDay('tomorrow')}
+                    className={`px-2.5 py-1 rounded-md font-bold transition ${
+                      selectedDay === 'tomorrow' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
+                    }`}
+                  >
+                    Завтра
+                  </button>
+                </div>
               </div>
-            )}
-          </form>
 
-          {/* Список бронювань */}
-          <div className="pt-2 border-t border-[#E0E5EB]">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
-              Розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({filteredBookings.length})
-            </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-[#3D4552] mb-1">Початок</label>
+                  <input
+                    type="time"
+                    required
+                    value={startTimeInput}
+                    onChange={(e) => setStartTimeInput(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#3D4552] mb-1">Тривалість</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[1, 1.5, 2].map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setDurationHours(h)}
+                        className={`py-2 rounded-xl text-[11px] font-bold border transition ${
+                          durationHours === h
+                            ? 'bg-[#31313D] text-white border-[#31313D]'
+                            : 'bg-white text-[#31313D] border-[#C2CCDB]'
+                        }`}
+                      >
+                        +{h} г
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
 
-            {filteredBookings.length === 0 ? (
-              <p className="text-xs text-[#9299A2] text-center py-4">
-                Поки що записів немає — все вільно
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {filteredBookings.map((b) => {
-                  const isMine = b.employee_id === currentUser.id;
-                  return (
-                    <div
-                      key={b.id}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                        isMine
-                          ? 'bg-[#EFB548]/25 border-[#EA5C0B]/50'
-                          : 'bg-[#F3F5F7] border-[#E0E5EB]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="px-2 py-1 bg-white border border-[#C2CCDB] rounded-lg text-[11px] font-bold text-[#31313D] shrink-0">
-                          {formatTime(b.start_time)}–{formatTime(b.end_time)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[#31313D] truncate">
-                            {formatPersonLabel(b.employee)}
+              <button
+                type="submit"
+                disabled={busyAction}
+                className={`w-full py-2.5 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${
+                  activeTab === 'washer'
+                    ? 'bg-[#EA5C0B] hover:bg-[#31313D]'
+                    : 'bg-[#3764B0] hover:bg-[#31313D]'
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+                Записатися в чергу
+              </button>
+
+              {bookingMsg && (
+                <div
+                  className={`p-2.5 rounded-xl text-xs flex items-start gap-2 ${
+                    bookingMsg.type === 'error'
+                      ? 'bg-[#D00000]/10 text-[#D00000] border border-[#D00000]/30'
+                      : 'bg-[#CBDCD7]/60 text-[#063025] border border-[#508B7C]'
+                  }`}
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{bookingMsg.text}</span>
+                </div>
+              )}
+            </form>
+
+            {/* Список актуальних бронювань */}
+            <div className="pt-2 border-t border-[#E0E5EB]">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
+                Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({activeScheduleBookings.length})
+              </h3>
+
+              {activeScheduleBookings.length === 0 ? (
+                <p className="text-xs text-[#9299A2] text-center py-4">
+                  Актуальних записів немає — все вільно
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeScheduleBookings.map((b) => {
+                    const isMine = b.employee_id === currentUser.id;
+                    const personAvatar = getPersonAvatar(b.employee);
+                    const relSubtitle = getRelationSubtitle(b.employee);
+
+                    return (
+                      <div
+                        key={b.id}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                          isMine
+                            ? 'bg-[#EFB548]/25 border-[#EA5C0B]/50'
+                            : 'bg-[#F3F5F7] border-[#E0E5EB]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {personAvatar ? (
+                            <img
+                              src={personAvatar}
+                              alt=""
+                              className="w-9 h-9 rounded-full object-cover border border-[#C2CCDB] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[11px] shrink-0">
+                              {b.employee?.full_name?.slice(0, 2)}
+                            </div>
+                          )}
+
+                          <div className="min-w-0">
+                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#C2CCDB] rounded-md text-[10px] font-bold text-[#31313D]">
+                              {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                            </div>
+                            <div className="text-xs font-bold text-[#31313D] leading-snug">
+                              {b.employee?.full_name}
+                            </div>
+                            {relSubtitle && (
+                              <div className="text-[11px] font-semibold text-[#EA5C0B] leading-tight mt-0.5">
+                                {relSubtitle}
+                              </div>
+                            )}
+                            <div className="text-[11px] text-[#3D4552] mt-0.5">
+                              Кімната №{b.employee?.room_number}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[#3D4552]">
-                            Кімната №{b.employee?.room_number}
+                        </div>
+
+                        {isMine ? (
+                          <button
+                            onClick={() => handleCancelBooking(b.id)}
+                            className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
+                            title="Скасувати бронь"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          (b.employee?.username || b.employee?.tg_id) && (
+                            <a
+                              href={
+                                b.employee.username
+                                  ? `https://t.me/${b.employee.username}`
+                                  : `tg://user?id=${b.employee.tg_id}`
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-2 text-[#3764B0] hover:bg-[#3764B0]/10 rounded-lg shrink-0"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : (
+          /* БЛОК 2Б: ІСТОРІЯ (ТЕХНІКА ТА КЛЮЧ) */
+          <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+              <button
+                onClick={() => setHistoryFilter('machines')}
+                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  historyFilter === 'machines'
+                    ? 'bg-white text-[#31313D] shadow-xs'
+                    : 'text-[#3D4552]'
+                }`}
+              >
+                <WashingMachine className="w-3.5 h-3.5 text-[#EA5C0B]" />
+                Пралка та Сушка
+              </button>
+              <button
+                onClick={() => setHistoryFilter('key')}
+                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  historyFilter === 'key'
+                    ? 'bg-white text-[#31313D] shadow-xs'
+                    : 'text-[#3D4552]'
+                }`}
+              >
+                <Key className="w-3.5 h-3.5 text-[#EA5C0B]" />
+                Історія ключа
+              </button>
+            </div>
+
+            {historyFilter === 'machines' ? (
+              <div className="space-y-2.5">
+                {completedBookingsHistory.length === 0 ? (
+                  <p className="text-xs text-[#9299A2] text-center py-6">
+                    Історія прання та сушки поки що порожня
+                  </p>
+                ) : (
+                  completedBookingsHistory.map((b) => {
+                    const isWasher = b.resource === 'washer';
+                    const personAvatar = getPersonAvatar(b.employee);
+                    const relSubtitle = getRelationSubtitle(b.employee);
+
+                    return (
+                      <div
+                        key={b.id}
+                        className={`p-3 rounded-xl border border-[#E0E5EB] border-l-4 flex items-center justify-between gap-2 ${
+                          isWasher
+                            ? 'bg-[#EA5C0B]/5 border-l-[#EA5C0B]'
+                            : 'bg-[#3764B0]/5 border-l-[#3764B0]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {personAvatar ? (
+                            <img
+                              src={personAvatar}
+                              alt=""
+                              className="w-8 h-8 rounded-full object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[10px] shrink-0">
+                              {b.employee?.full_name?.slice(0, 2)}
+                            </div>
+                          )}
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${
+                                  isWasher ? 'bg-[#EA5C0B]' : 'bg-[#3764B0]'
+                                }`}
+                              >
+                                {isWasher ? (
+                                  <>
+                                    <WashingMachine className="w-3 h-3" /> Пралка
+                                  </>
+                                ) : (
+                                  <>
+                                    <Wind className="w-3 h-3" /> Сушка
+                                  </>
+                                )}
+                              </span>
+                              <span className="text-[11px] font-bold text-[#31313D]">
+                                {formatDateShort(b.start_time)}, {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                              </span>
+                            </div>
+
+                            <div className="text-xs font-bold text-[#31313D]">
+                              {b.employee?.full_name}
+                            </div>
+                            {relSubtitle && (
+                              <div className="text-[10px] font-semibold text-[#EA5C0B]">
+                                {relSubtitle}
+                              </div>
+                            )}
+                            <div className="text-[11px] text-[#3D4552]">
+                              Кімната №{b.employee?.room_number}
+                            </div>
                           </div>
                         </div>
                       </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              /* ІСТОРІЯ КЛЮЧА */
+              <div className="space-y-2">
+                {keyHistory.length === 0 ? (
+                  <p className="text-xs text-[#9299A2] text-center py-6">
+                    Історія руху ключа поки що порожня
+                  </p>
+                ) : (
+                  keyHistory.map((item) => {
+                    const empAvatar = getPersonAvatar(item.employee);
+                    const relSub = getRelationSubtitle(item.employee);
 
-                      {isMine ? (
-                        <button
-                          onClick={() => handleCancelBooking(b.id)}
-                          className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
-                          title="Скасувати бронь"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      ) : (
-                        (b.employee?.username || b.employee?.tg_id) && (
-                          <a
-                            href={
-                              b.employee.username
-                                ? `https://t.me/${b.employee.username}`
-                                : `tg://user?id=${b.employee.tg_id}`
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-2 text-[#3764B0] hover:bg-[#3764B0]/10 rounded-lg shrink-0"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                          </a>
-                        )
-                      )}
-                    </div>
-                  );
-                })}
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl bg-[#F3F5F7] border border-[#E0E5EB] flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {empAvatar ? (
+                            <img
+                              src={empAvatar}
+                              alt=""
+                              className="w-8 h-8 rounded-full object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[10px] shrink-0">
+                              {item.employee?.full_name?.slice(0, 2)}
+                            </div>
+                          )}
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 mb-0.5">
+                              {item.action === 'taken' && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#EA5C0B]/15 text-[#EA5C0B]">
+                                  Взяв(ла) ключ
+                                </span>
+                              )}
+                              {item.action === 'returned' && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#CBDCD7]/70 text-[#063025]">
+                                  Повернув(ла) на рецепцію
+                                </span>
+                              )}
+                              {item.action === 'intercepted' && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#EFB548]/40 text-[#31313D] inline-flex items-center gap-1">
+                                  <ArrowRightLeft className="w-2.5 h-2.5" /> Перехопив(ла) ключ
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-xs font-bold text-[#31313D]">
+                              {item.employee?.full_name}
+                            </div>
+                            {relSub && (
+                              <div className="text-[10px] font-semibold text-[#EA5C0B]">
+                                {relSub}
+                              </div>
+                            )}
+                            {item.action === 'intercepted' && item.prev_holder && (
+                              <div className="text-[10px] text-[#3D4552]">
+                                Забрав у: {item.prev_holder.full_name}
+                              </div>
+                            )}
+                            <div className="text-[10px] text-[#9299A2] mt-0.5">
+                              Кімн. №{item.employee?.room_number} • {formatDateShort(item.created_at)} о{' '}
+                              {formatTime(item.created_at)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             )}
-          </div>
-        </section>
+          </section>
+        )}
       </main>
 
       {/* ФУТЕР */}
@@ -1184,7 +1510,7 @@ export default function App() {
         </a>
       </footer>
 
-      {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї З ПРОФІЛЮ */}
+      {/* МОДАЛКА ДОДАВАННЯ ЧЛЕНА СІМ'Ї */}
       {showFamilyModal && (
         <div className="fixed inset-0 bg-[#31313D]/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-[#C2CCDB] w-full max-w-sm p-5 shadow-xl">
@@ -1234,7 +1560,7 @@ export default function App() {
                 <p className="text-[10px] text-[#9299A2] mt-1">
                   У списках відобразиться як:{' '}
                   <span className="text-[#31313D] font-bold">
-                    {famName.trim() || "Ім'я"} ({famRelation} {currentUser.full_name})
+                    {famName.trim() || "Ім'я"} ({famRelation} — {currentUser.full_name})
                   </span>
                 </p>
               </div>
