@@ -51,7 +51,7 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
-// Окремий компонент поля вводу кімнати з незмінним префіксом "4-" і рівно 3 цифрами
+// Поле вводу кімнати з незмінним префіксом "4-" і рівно 3 цифрами
 function RoomNumberInput({ valueDigits, onChangeDigits }) {
   return (
     <div className="flex items-center border border-[#C2CCDB] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
@@ -98,13 +98,13 @@ export default function App() {
   const [manualPhone, setManualPhone] = useState('');
   const [matchedEmployee, setMatchedEmployee] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [roomDigits, setRoomDigits] = useState(''); // тільки 3 цифри після "4-"
+  const [roomDigits, setRoomDigits] = useState('');
   const [authError, setAuthError] = useState('');
 
   // Поля швидкої реєстрації для тих, хто не працює в EE
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
-  const [guestRoomDigits, setGuestRoomDigits] = useState(''); // тільки 3 цифри після "4-"
+  const [guestRoomDigits, setGuestRoomDigits] = useState('');
 
   // Черга та бронювання
   const [activeTab, setActiveTab] = useState('washer');
@@ -124,6 +124,24 @@ export default function App() {
     if (tg) {
       tg.ready();
       tg.expand();
+
+      // Блокуємо випадкове закриття свайпом зверху вниз
+      if (tg.disableVerticalSwipes) {
+        tg.disableVerticalSwipes();
+      }
+
+      // Повноекранний режим (як у прикладі)
+      if (tg.requestFullscreen) {
+        tg.requestFullscreen();
+      }
+
+      // Кольори системної шапки та фону
+      if (tg.setHeaderColor) {
+        tg.setHeaderColor('#31313D');
+      }
+      if (tg.setBackgroundColor) {
+        tg.setBackgroundColor('#F3F5F7');
+      }
     }
     loadAllData();
 
@@ -478,7 +496,13 @@ export default function App() {
     );
 
     return (
-      <div className="min-h-screen bg-[#F3F5F7] p-4 flex flex-col justify-center max-w-md mx-auto">
+      <div
+        style={{
+          paddingTop:
+            'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 16px)',
+        }}
+        className="min-h-screen bg-[#F3F5F7] px-4 pb-4 flex flex-col justify-center max-w-md mx-auto"
+      >
         <div className="bg-white rounded-2xl shadow-sm border border-[#C2CCDB] p-6">
           <div className="flex items-center gap-3 mb-5">
             <img
@@ -753,8 +777,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
-      {/* Шапка профілю + назва санаторію */}
-      <header className="bg-[#31313D] text-white px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-10 shadow-sm">
+      {/* Шапка профілю + назва санаторію з безпечним відступом під повноекранні кнопки Telegram */}
+      <header
+        style={{
+          paddingTop:
+            'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
+        }}
+        className="bg-[#31313D] text-white px-4 pb-3 flex items-center justify-between gap-2 sticky top-0 z-10 shadow-sm"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           {currentUser.photo_url ? (
             <img
