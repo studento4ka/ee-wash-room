@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
-  RefreshCw, LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft
+  LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft, Trophy
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -14,13 +14,11 @@ const normalizePhone = (raw) => {
   return digits;
 };
 
-// Витягуємо 3 цифри після "4-" для редагування
 const extractRoomDigits = (room) => {
   if (!room) return '';
   return String(room).replace(/^4-/, '').replace(/\D/g, '').slice(0, 3);
 };
 
-// Форматуємо кімнату до стандарту "4-XXX"
 const formatRoomStandard = (digits) => {
   const clean = String(digits || '').replace(/\D/g, '').slice(0, 3);
   return clean.length === 3 ? `4-${clean}` : '';
@@ -51,11 +49,122 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
-// Поле вводу кімнати з незмінним префіксом "4-" і рівно 3 цифрами
+const SNOWFLAKES = Array.from({ length: 18 }, (_, i) => ({
+  id: i,
+  left: `${(i * 5.7 + 3) % 98}%`,
+  size: i % 3 === 0 ? 5 : i % 2 === 0 ? 4 : 3,
+  duration: `${10 + (i % 6) * 2.2}s`,
+  delay: `-${(i * 1.4) % 10}s`,
+  opacity: i % 2 === 0 ? 0.65 : 0.4,
+}));
+
+const LOADING_JOKES = [
+  'Підкидаємо дров у сушку... 🔥',
+  'Перевіряємо, чи не зникла друга шкарпетка... 🧦',
+  'Шукаємо ключ у кишенях пуховика... 🔑',
+  'Запускаємо хуртовину в барабані... ❄️',
+  'Сортуємо червоні шкарпетки від білих светрів... 🎄',
+];
+
+function SnowfallOverlay() {
+  return (
+    <>
+      <style>{`
+        @keyframes eeSnowFall {
+          0% {
+            transform: translateY(-12px) translateX(0px);
+          }
+          50% {
+            transform: translateY(50vh) translateX(10px);
+          }
+          100% {
+            transform: translateY(105vh) translateX(-6px);
+          }
+        }
+        @keyframes eeBulbGlow {
+          0%, 100% { opacity: 0.45; transform: scale(0.95); }
+          50% { opacity: 1; transform: scale(1.15); }
+        }
+      `}</style>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none overflow-hidden z-40"
+      >
+        {SNOWFLAKES.map((flake) => (
+          <span
+            key={flake.id}
+            style={{
+              left: flake.left,
+              width: `${flake.size}px`,
+              height: `${flake.size}px`,
+              opacity: flake.opacity,
+              animation: `eeSnowFall ${flake.duration} linear ${flake.delay} infinite`,
+            }}
+            className="absolute -top-3 rounded-full bg-white shadow-[0_0_4px_rgba(148,184,224,0.85)]"
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function WinterLoader() {
+  const joke = useMemo(
+    () => LOADING_JOKES[Math.floor(Math.random() * LOADING_JOKES.length)],
+    []
+  );
+
+  return (
+    <div className="min-h-screen bg-[#EEF3F8] flex flex-col items-center justify-center px-6 text-center relative">
+      <SnowfallOverlay />
+
+      {/* Ілюмінатор пральної машинки */}
+      <div className="relative w-20 h-20 rounded-full bg-white border-4 border-[#31313D] shadow-md flex items-center justify-center mb-4">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-b from-[#DCE6F2] to-[#EEF3F8] border-2 border-[#EA5C0B]/40 flex items-center justify-center overflow-hidden">
+          <span className="text-2xl animate-spin" style={{ animationDuration: '2.4s' }}>
+            ❄️
+          </span>
+        </div>
+        {/* Ручка люка */}
+        <span className="w-1.5 h-5 rounded-full bg-[#EA5C0B] absolute right-1" />
+      </div>
+
+      <div className="text-sm font-bold text-[#31313D] tracking-tight">
+        EE Wash Room
+      </div>
+      <p className="text-xs text-[#3D4552] mt-1.5 max-w-[240px] leading-relaxed">
+        {joke}
+      </p>
+    </div>
+  );
+}
+
+function FestiveGarland() {
+  const colors = ['#EA5C0B', '#EFB548', '#3764B0', '#019F6A', '#EA5C0B', '#EFB548', '#3764B0', '#019F6A', '#EA5C0B'];
+  return (
+    <div
+      aria-hidden="true"
+      className="w-full flex items-center justify-around px-3 py-1 bg-[#282832] border-b border-white/10"
+    >
+      {colors.map((color, idx) => (
+        <span
+          key={idx}
+          style={{
+            backgroundColor: color,
+            boxShadow: `0 0 6px ${color}`,
+            animation: `eeBulbGlow ${1.8 + (idx % 3) * 0.5}s ease-in-out ${idx * 0.25}s infinite`,
+          }}
+          className="w-1.5 h-1.5 rounded-full"
+        />
+      ))}
+    </div>
+  );
+}
+
 function RoomNumberInput({ valueDigits, onChangeDigits }) {
   return (
-    <div className="flex items-center border border-[#C2CCDB] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
-      <span className="px-3 py-2.5 bg-[#E0E5EB] text-[#31313D] font-bold text-xs select-none border-r border-[#C2CCDB]">
+    <div className="flex items-center border border-[#D6E2F0] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
+      <span className="px-3 py-2.5 bg-[#E3ECF5] text-[#31313D] font-bold text-xs select-none border-r border-[#D6E2F0]">
         4-
       </span>
       <input
@@ -88,11 +197,9 @@ export default function App() {
   const [bookings, setBookings] = useState([]);
   const [nowTick, setNowTick] = useState(Date.now());
 
-  // Навігація основного екрана: 'queue' | 'history'
   const [mainView, setMainView] = useState('queue');
-  const [historyFilter, setHistoryFilter] = useState('machines'); // 'machines' | 'key'
+  const [historyFilter, setHistoryFilter] = useState('machines');
 
-  // Стан онбордингу: 'phone' | 'choose_role' | 'select_employee' | 'guest_register' | 'room'
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
   const [manualPhone, setManualPhone] = useState('');
@@ -101,12 +208,10 @@ export default function App() {
   const [roomDigits, setRoomDigits] = useState('');
   const [authError, setAuthError] = useState('');
 
-  // Поля швидкої реєстрації для тих, хто не працює в EE
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestRoomDigits, setGuestRoomDigits] = useState('');
 
-  // Черга та бронювання
   const [activeTab, setActiveTab] = useState('washer');
   const [selectedDay, setSelectedDay] = useState('today');
   const [startTimeInput, setStartTimeInput] = useState('14:00');
@@ -114,7 +219,6 @@ export default function App() {
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  // Оновлюємо поточний час кожні 30 сек для автоматичного переходу в історію
   useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 30000);
     return () => clearInterval(timer);
@@ -125,22 +229,17 @@ export default function App() {
       tg.ready();
       tg.expand();
 
-      // Блокуємо випадкове закриття свайпом зверху вниз
       if (tg.disableVerticalSwipes) {
         tg.disableVerticalSwipes();
       }
-
-      // Повноекранний режим (як у прикладі)
       if (tg.requestFullscreen) {
         tg.requestFullscreen();
       }
-
-      // Кольори системної шапки та фону
       if (tg.setHeaderColor) {
         tg.setHeaderColor('#31313D');
       }
       if (tg.setBackgroundColor) {
-        tg.setBackgroundColor('#F3F5F7');
+        tg.setBackgroundColor('#EEF3F8');
       }
     }
     loadAllData();
@@ -160,7 +259,13 @@ export default function App() {
 
   const loadAllData = async () => {
     setLoading(true);
-    await Promise.all([fetchEmployees(), fetchKeyStatus(), fetchKeyHistory(), fetchBookings()]);
+    await Promise.all([
+      fetchEmployees(),
+      fetchKeyStatus(),
+      fetchKeyHistory(),
+      fetchBookings(),
+      new Promise((resolve) => setTimeout(resolve, 850)),
+    ]);
     setLoading(false);
   };
 
@@ -220,7 +325,6 @@ export default function App() {
     if (data) setBookings(data);
   };
 
-  // --- АВТОРИЗАЦІЯ ---
   const processPhoneNumber = (rawPhone) => {
     setAuthError('');
     const norm = normalizePhone(rawPhone);
@@ -256,7 +360,6 @@ export default function App() {
     }
   };
 
-  // Завершення входу для співробітника зі списку
   const handleFinishOnboarding = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -295,7 +398,6 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  // Швидка реєстрація для того, хто не працює в EE
   const handleGuestRegister = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -337,7 +439,6 @@ export default function App() {
     setCurrentUser(data);
   };
 
-  // --- ДІЇ З КЛЮЧЕМ + ЗАПИС В ІСТОРІЮ ---
   const handleTakeKey = async () => {
     if (!currentUser || busyAction) return;
     setBusyAction(true);
@@ -390,7 +491,6 @@ export default function App() {
     setBusyAction(false);
   };
 
-  // --- БРОНЮВАННЯ ---
   const handleCreateBooking = async (e) => {
     e.preventDefault();
     setBookingMsg(null);
@@ -467,6 +567,24 @@ export default function App() {
       .sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
   }, [bookings, nowTick]);
 
+  const weeklyTopLeader = useMemo(() => {
+    if (!completedBookingsHistory.length) return null;
+    const counts = new Map();
+    for (const b of completedBookingsHistory) {
+      if (!b.employee_id || !b.employee) continue;
+      const prev = counts.get(b.employee_id) || { employee: b.employee, count: 0 };
+      prev.count += 1;
+      counts.set(b.employee_id, prev);
+    }
+    let leader = null;
+    for (const entry of counts.values()) {
+      if (!leader || entry.count > leader.count) {
+        leader = entry;
+      }
+    }
+    return leader;
+  }, [completedBookingsHistory]);
+
   const currentActiveMachineBooking = useMemo(() => {
     return bookings.find(
       (b) =>
@@ -477,17 +595,11 @@ export default function App() {
   }, [bookings, activeTab, nowTick]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F3F5F7] flex items-center justify-center text-[#3D4552] text-sm">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-[#EA5C0B]" />
-        Завантаження EE Wash Room...
-      </div>
-    );
+    return <WinterLoader />;
   }
 
   // --- ЕКРАН ОНБОРДИНГУ ---
   if (!currentUser) {
-    // Показуємо ТІЛЬКИ ще не зареєстрованих співробітників (без room_number і без tg_id)
     const unregisteredEmployees = employees.filter(
       (e) =>
         !e.room_number &&
@@ -501,270 +613,277 @@ export default function App() {
           paddingTop:
             'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 16px)',
         }}
-        className="min-h-screen bg-[#F3F5F7] px-4 pb-4 flex flex-col justify-center max-w-md mx-auto"
+        className="min-h-screen bg-[#EEF3F8] px-4 pb-4 flex flex-col justify-center max-w-md mx-auto relative"
       >
-        <div className="bg-white rounded-2xl shadow-sm border border-[#C2CCDB] p-6">
-          <div className="flex items-center gap-3 mb-5">
-            <img
-              src="/logo.png"
-              alt="Elementum Energy"
-              className="w-12 h-12 rounded-xl object-cover shadow-xs"
-            />
-            <div>
-              <h1 className="text-lg font-bold text-[#31313D] leading-tight">EE Wash Room</h1>
-              <p className="text-xs text-[#3D4552] mt-0.5">
-                Побутова кімната • Elementum Energy
-              </p>
-            </div>
-          </div>
+        <SnowfallOverlay />
 
-          {authStep === 'phone' && (
-            <div className="space-y-4">
-              <button
-                onClick={handleTelegramContact}
-                className="w-full py-3 px-4 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 transition"
-              >
-                <Phone className="w-4 h-4" />
-                Поділитися номером телефону
-              </button>
-
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-[#C2CCDB]"></div>
-                <span className="flex-shrink mx-3 text-[11px] text-[#9299A2]">або введи вручну</span>
-                <div className="flex-grow border-t border-[#C2CCDB]"></div>
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="tel"
-                  placeholder="+380671234567"
-                  value={manualPhone}
-                  onChange={(e) => setManualPhone(e.target.value)}
-                  className="flex-1 px-3 py-2.5 border border-[#C2CCDB] rounded-xl text-xs text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
-                />
-                <button
-                  onClick={() => processPhoneNumber(manualPhone)}
-                  className="px-4 py-2.5 bg-[#31313D] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition"
-                >
-                  Далі
-                </button>
-              </div>
-            </div>
-          )}
-
-          {authStep === 'choose_role' && (
-            <div className="space-y-3">
-              <button
-                onClick={() => {
-                  setAuthError('');
-                  setAuthStep('phone');
-                }}
-                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] mb-1"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Назад
-              </button>
-
-              <p className="text-xs font-bold text-[#31313D]">
-                Номер {enteredPhone ? `+${enteredPhone}` : ''} не знайдено в базі. Обери свій варіант:
-              </p>
-
-              <button
-                onClick={() => {
-                  setAuthError('');
-                  setAuthStep('select_employee');
-                }}
-                className="w-full p-4 rounded-xl border-2 border-[#C2CCDB] hover:border-[#EA5C0B] bg-[#F3F5F7]/50 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
-              >
-                <div className="w-10 h-10 rounded-xl bg-[#31313D] text-white flex items-center justify-center shrink-0">
-                  <Briefcase className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#31313D]">Я працівник EE</div>
-                  <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    Обрати своє ПІБ зі списку співробітників
-                  </div>
-                </div>
-              </button>
-
-              <button
-                onClick={() => {
-                  setAuthError('');
-                  setGuestPhone(enteredPhone || manualPhone);
-                  setAuthStep('guest_register');
-                }}
-                className="w-full p-4 rounded-xl border-2 border-[#C2CCDB] hover:border-[#EA5C0B] bg-[#F3F5F7]/50 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
-              >
-                <div className="w-10 h-10 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center shrink-0">
-                  <UserPlus className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#31313D]">Я не працюю в EE</div>
-                  <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    Швидка реєстрація (ім'я та номер кімнати)
-                  </div>
-                </div>
-              </button>
-            </div>
-          )}
-
-          {authStep === 'select_employee' && (
-            <div className="space-y-3">
-              <button
-                onClick={() => {
-                  setAuthError('');
-                  setAuthStep('choose_role');
-                }}
-                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Назад
-              </button>
-              <p className="text-xs font-bold text-[#31313D]">
-                Обери себе зі списку:
-              </p>
-              <div className="relative">
-                <Search className="w-4 h-4 text-[#9299A2] absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Пошук за прізвищем або ім'ям..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                />
-              </div>
-              <div className="max-h-60 overflow-y-auto divide-y divide-[#E0E5EB] border border-[#C2CCDB] rounded-xl">
-                {unregisteredEmployees.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-[#9299A2]">
-                    Незареєстрованих співробітників за цим запитом не знайдено
-                  </div>
-                ) : (
-                  unregisteredEmployees.map((emp) => (
-                    <button
-                      key={emp.id}
-                      onClick={() => {
-                        setMatchedEmployee(emp);
-                        setRoomDigits('');
-                        setAuthStep('room');
-                      }}
-                      className="w-full text-left px-3 py-2.5 hover:bg-[#EFB548]/25 text-xs text-[#31313D] flex items-center justify-between gap-2"
-                    >
-                      <span>{emp.full_name}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-
-          {authStep === 'guest_register' && (
-            <form onSubmit={handleGuestRegister} className="space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError('');
-                  setAuthStep('choose_role');
-                }}
-                className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Назад
-              </button>
-
-              <p className="text-xs font-bold text-[#31313D]">Реєстрація</p>
-
+        <div className="bg-white rounded-2xl shadow-sm border border-[#D6E2F0] overflow-hidden">
+          <FestiveGarland />
+          <div className="p-6">
+            <div className="flex items-center gap-3 mb-5">
+              <img
+                src="/logo.png"
+                alt="Elementum Energy"
+                className="w-12 h-12 rounded-xl object-cover shadow-xs"
+              />
               <div>
-                <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                  Ім'я та прізвище
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Наприклад: Іванка Савюк"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
-                />
+                <h1 className="text-lg font-bold text-[#31313D] leading-tight">
+                  EE Wash Room 🎄
+                </h1>
+                <p className="text-xs text-[#3D4552] mt-0.5">
+                  Побутова кімната • Elementum Energy
+                </p>
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                    Номер телефону
-                  </label>
+            {authStep === 'phone' && (
+              <div className="space-y-4">
+                <button
+                  onClick={handleTelegramContact}
+                  className="w-full py-3 px-4 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 transition"
+                >
+                  <Phone className="w-4 h-4" />
+                  Поділитися номером телефону
+                </button>
+
+                <div className="relative flex py-1 items-center">
+                  <div className="flex-grow border-t border-[#D6E2F0]"></div>
+                  <span className="flex-shrink mx-3 text-[11px] text-[#9299A2]">або введи вручну</span>
+                  <div className="flex-grow border-t border-[#D6E2F0]"></div>
+                </div>
+
+                <div className="flex gap-2">
                   <input
                     type="tel"
-                    required
-                    placeholder="+380..."
-                    value={guestPhone}
-                    onChange={(e) => setGuestPhone(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-[#C2CCDB] rounded-xl text-xs bg-[#F3F5F7] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
+                    placeholder="+380671234567"
+                    value={manualPhone}
+                    onChange={(e) => setManualPhone(e.target.value)}
+                    className="flex-1 px-3 py-2.5 border border-[#D6E2F0] rounded-xl text-xs text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                  />
+                  <button
+                    onClick={() => processPhoneNumber(manualPhone)}
+                    className="px-4 py-2.5 bg-[#31313D] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition"
+                  >
+                    Далі
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {authStep === 'choose_role' && (
+              <div className="space-y-3">
+                <button
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthStep('phone');
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] mb-1"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Назад
+                </button>
+
+                <p className="text-xs font-bold text-[#31313D]">
+                  Номер {enteredPhone ? `+${enteredPhone}` : ''} не знайдено в базі. Обери свій варіант:
+                </p>
+
+                <button
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthStep('select_employee');
+                  }}
+                  className="w-full p-4 rounded-xl border-2 border-[#D6E2F0] hover:border-[#EA5C0B] bg-[#EEF3F8]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#31313D] text-white flex items-center justify-center shrink-0">
+                    <Briefcase className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#31313D]">Я працівник EE</div>
+                    <div className="text-[11px] text-[#3D4552] mt-0.5">
+                      Обрати своє ПІБ зі списку співробітників
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setAuthError('');
+                    setGuestPhone(enteredPhone || manualPhone);
+                    setAuthStep('guest_register');
+                  }}
+                  className="w-full p-4 rounded-xl border-2 border-[#D6E2F0] hover:border-[#EA5C0B] bg-[#EEF3F8]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center shrink-0">
+                    <UserPlus className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#31313D]">Я не працюю в EE</div>
+                    <div className="text-[11px] text-[#3D4552] mt-0.5">
+                      Швидка реєстрація (ім'я та номер кімнати)
+                    </div>
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {authStep === 'select_employee' && (
+              <div className="space-y-3">
+                <button
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthStep('choose_role');
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Назад
+                </button>
+                <p className="text-xs font-bold text-[#31313D]">
+                  Обери себе зі списку:
+                </p>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#9299A2] absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Пошук за прізвищем або ім'ям..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 border border-[#D6E2F0] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
+                <div className="max-h-60 overflow-y-auto divide-y divide-[#E3ECF5] border border-[#D6E2F0] rounded-xl">
+                  {unregisteredEmployees.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-[#9299A2]">
+                      Незареєстрованих співробітників за цим запитом не знайдено
+                    </div>
+                  ) : (
+                    unregisteredEmployees.map((emp) => (
+                      <button
+                        key={emp.id}
+                        onClick={() => {
+                          setMatchedEmployee(emp);
+                          setRoomDigits('');
+                          setAuthStep('room');
+                        }}
+                        className="w-full text-left px-3 py-2.5 hover:bg-[#EFB548]/25 text-xs text-[#31313D] flex items-center justify-between gap-2"
+                      >
+                        <span>{emp.full_name}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {authStep === 'guest_register' && (
+              <form onSubmit={handleGuestRegister} className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthStep('choose_role');
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Назад
+                </button>
+
+                <p className="text-xs font-bold text-[#31313D]">Реєстрація</p>
+
                 <div>
                   <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                    Номер кімнати (3 цифри)
+                    Ім'я та прізвище
                   </label>
-                  <RoomNumberInput
-                    valueDigits={guestRoomDigits}
-                    onChangeDigits={setGuestRoomDigits}
+                  <input
+                    type="text"
+                    required
+                    placeholder="Наприклад: Іванка Савюк"
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#D6E2F0] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={busyAction}
-                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition mt-2"
-              >
-                {busyAction ? 'Збереження...' : 'Продовжити'}
-              </button>
-            </form>
-          )}
-
-          {authStep === 'room' && matchedEmployee && (
-            <form onSubmit={handleFinishOnboarding} className="space-y-4">
-              <div className="p-3 bg-[#EFB548]/25 border border-[#EA5C0B]/40 rounded-xl flex items-center gap-3">
-                <UserCheck className="w-5 h-5 text-[#EA5C0B] shrink-0" />
-                <div>
-                  <div className="text-[11px] text-[#EA5C0B] font-bold">Знайдено у списку</div>
-                  <div className="font-bold text-[#31313D] text-xs">{matchedEmployee.full_name}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                      Номер телефону
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="+380..."
+                      value={guestPhone}
+                      onChange={(e) => setGuestPhone(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-[#D6E2F0] rounded-xl text-xs bg-[#EEF3F8] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#31313D] mb-1">
+                      Номер кімнати (3 цифри)
+                    </label>
+                    <RoomNumberInput
+                      valueDigits={guestRoomDigits}
+                      onChangeDigits={setGuestRoomDigits}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#31313D] mb-1">
-                  Вкажи номер твоєї кімнати (3 цифри після 4-):
-                </label>
-                <RoomNumberInput
-                  valueDigits={roomDigits}
-                  onChangeDigits={setRoomDigits}
-                />
-              </div>
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition mt-2"
+                >
+                  {busyAction ? 'Збереження...' : 'Продовжити'}
+                </button>
+              </form>
+            )}
 
-              <button
-                type="submit"
-                disabled={busyAction}
-                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition"
+            {authStep === 'room' && matchedEmployee && (
+              <form onSubmit={handleFinishOnboarding} className="space-y-4">
+                <div className="p-3 bg-[#EFB548]/25 border border-[#EA5C0B]/40 rounded-xl flex items-center gap-3">
+                  <UserCheck className="w-5 h-5 text-[#EA5C0B] shrink-0" />
+                  <div>
+                    <div className="text-[11px] text-[#EA5C0B] font-bold">Знайдено у списку</div>
+                    <div className="font-bold text-[#31313D] text-xs">{matchedEmployee.full_name}</div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#31313D] mb-1">
+                    Вкажи номер твоєї кімнати (3 цифри після 4-):
+                  </label>
+                  <RoomNumberInput
+                    valueDigits={roomDigits}
+                    onChangeDigits={setRoomDigits}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition"
+                >
+                  {busyAction ? 'Збереження...' : 'Продовжити'}
+                </button>
+              </form>
+            )}
+
+            {authError && (
+              <p className="mt-3 text-xs text-[#D00000] bg-[#D00000]/10 border border-[#D00000]/30 p-2.5 rounded-lg">
+                {authError}
+              </p>
+            )}
+
+            <div className="mt-6 pt-4 border-t border-[#E3ECF5] flex items-center justify-center">
+              <a
+                href="https://t.me/y_uurih"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] transition"
               >
-                {busyAction ? 'Збереження...' : 'Продовжити'}
-              </button>
-            </form>
-          )}
-
-          {authError && (
-            <p className="mt-3 text-xs text-[#D00000] bg-[#D00000]/10 border border-[#D00000]/30 p-2.5 rounded-lg">
-              {authError}
-            </p>
-          )}
-
-          <div className="mt-6 pt-4 border-t border-[#E0E5EB] flex items-center justify-center">
-            <a
-              href="https://t.me/y_uurih"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-[11px] text-[#3D4552] hover:text-[#EA5C0B] transition"
-            >
-              <LifeBuoy className="w-3.5 h-3.5 text-[#EA5C0B]" />
-              Зв'язатися з підтримкою (@y_uurih)
-            </a>
+                <LifeBuoy className="w-3.5 h-3.5 text-[#EA5C0B]" />
+                Зв'язатися з підтримкою (@y_uurih)
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -776,50 +895,56 @@ export default function App() {
   const holder = keyStatus?.holder;
 
   return (
-    <div className="min-h-screen bg-[#F3F5F7] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col">
-      {/* Шапка профілю + назва санаторію з безпечним відступом під повноекранні кнопки Telegram */}
-      <header
-        style={{
-          paddingTop:
-            'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
-        }}
-        className="bg-[#31313D] text-white px-4 pb-3 flex items-center justify-between gap-2 sticky top-0 z-10 shadow-sm"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          {currentUser.photo_url ? (
-            <img
-              src={currentUser.photo_url}
-              alt=""
-              className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shrink-0"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-full bg-[#EA5C0B] text-white font-bold flex items-center justify-center text-xs shrink-0">
-              {currentUser.full_name.slice(0, 2)}
-            </div>
-          )}
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-white leading-tight truncate">
-              {currentUser.full_name}
-            </div>
-            <div className="text-[11px] text-[#C2CCDB] truncate">
-              Кімната №{currentUser.room_number}
-            </div>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#EEF3F8] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
+      <SnowfallOverlay />
 
-        <div className="text-right shrink-0 pl-2 border-l border-[#9299A2]/30">
-          <div className="text-[10px] font-bold tracking-wide text-[#EFB548] uppercase leading-tight">
-            ARDEN PALACE
+      {/* Шапка профілю + зимова гірлянда + назва санаторію */}
+      <header className="bg-[#31313D] text-white sticky top-0 z-10 shadow-sm">
+        <div
+          style={{
+            paddingTop:
+              'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
+          }}
+          className="px-4 pb-3 flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {currentUser.photo_url ? (
+              <img
+                src={currentUser.photo_url}
+                alt=""
+                className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-[#EA5C0B] text-white font-bold flex items-center justify-center text-xs shrink-0">
+                {currentUser.full_name.slice(0, 2)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white leading-tight truncate">
+                {currentUser.full_name}
+              </div>
+              <div className="text-[11px] text-[#C2CCDB] truncate">
+                Кімната №{currentUser.room_number}
+              </div>
+            </div>
           </div>
-          <div className="text-[9px] text-[#C2CCDB] leading-tight">
-            Medical Resort &amp; SPA
+
+          <div className="text-right shrink-0 pl-2 border-l border-[#9299A2]/30">
+            <div className="text-[10px] font-bold tracking-wide text-[#EFB548] uppercase leading-tight flex items-center justify-end gap-1">
+              <span>ARDEN PALACE</span>
+              <span>🎄</span>
+            </div>
+            <div className="text-[9px] text-[#C2CCDB] leading-tight">
+              Medical Resort &amp; SPA
+            </div>
           </div>
         </div>
+        <FestiveGarland />
       </header>
 
       <main className="p-4 space-y-4 flex-1">
         {/* БЛОК 1: СТАТУС КЛЮЧА (У ДВЕРЯХ / НА РУКАХ) */}
-        <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs">
+        <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Key className="w-5 h-5 text-[#EA5C0B]" />
@@ -862,7 +987,7 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="p-3 bg-[#F3F5F7] border border-[#E0E5EB] rounded-xl flex items-center justify-between gap-2">
+              <div className="p-3 bg-[#EEF3F8]/75 border border-[#D6E2F0] rounded-xl flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
                   {holder?.photo_url ? (
                     <img
@@ -925,7 +1050,7 @@ export default function App() {
         </section>
 
         {/* ПЕРЕМИКАЧ: АКТУАЛЬНИЙ ГРАФІК / ІСТОРІЯ */}
-        <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
           <button
             onClick={() => setMainView('queue')}
             className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
@@ -952,8 +1077,8 @@ export default function App() {
 
         {mainView === 'queue' ? (
           /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ */
-          <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+          <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
               <button
                 onClick={() => {
                   setActiveTab('washer');
@@ -1017,7 +1142,7 @@ export default function App() {
                   <Calendar className="w-4 h-4 text-[#EA5C0B]" />
                   Забронювати слот
                 </span>
-                <div className="flex gap-1 bg-[#E0E5EB] p-0.5 rounded-lg text-[11px]">
+                <div className="flex gap-1 bg-[#DCE6F2] p-0.5 rounded-lg text-[11px]">
                   <button
                     type="button"
                     onClick={() => setSelectedDay('today')}
@@ -1047,7 +1172,7 @@ export default function App() {
                     required
                     value={startTimeInput}
                     onChange={(e) => setStartTimeInput(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#C2CCDB] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full px-3 py-2 border border-[#D6E2F0] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
                 <div>
@@ -1061,7 +1186,7 @@ export default function App() {
                         className={`py-2 rounded-xl text-[11px] font-bold border transition ${
                           durationHours === h
                             ? 'bg-[#31313D] text-white border-[#31313D]'
-                            : 'bg-white text-[#31313D] border-[#C2CCDB]'
+                            : 'bg-white text-[#31313D] border-[#D6E2F0]'
                         }`}
                       >
                         +{h} г
@@ -1099,7 +1224,7 @@ export default function App() {
             </form>
 
             {/* Список актуальних бронювань */}
-            <div className="pt-2 border-t border-[#E0E5EB]">
+            <div className="pt-2 border-t border-[#E3ECF5]">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
                 Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({activeScheduleBookings.length})
               </h3>
@@ -1120,7 +1245,7 @@ export default function App() {
                         className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                           isMine
                             ? 'bg-[#EFB548]/25 border-[#EA5C0B]/50'
-                            : 'bg-[#F3F5F7] border-[#E0E5EB]'
+                            : 'bg-[#EEF3F8]/70 border-[#D6E2F0]'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1128,7 +1253,7 @@ export default function App() {
                             <img
                               src={personAvatar}
                               alt=""
-                              className="w-9 h-9 rounded-full object-cover border border-[#C2CCDB] shrink-0"
+                              className="w-9 h-9 rounded-full object-cover border border-[#D6E2F0] shrink-0"
                             />
                           ) : (
                             <div className="w-9 h-9 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[11px] shrink-0">
@@ -1137,7 +1262,7 @@ export default function App() {
                           )}
 
                           <div className="min-w-0">
-                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#C2CCDB] rounded-md text-[10px] font-bold text-[#31313D]">
+                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#D6E2F0] rounded-md text-[10px] font-bold text-[#31313D]">
                               {formatTime(b.start_time)}–{formatTime(b.end_time)}
                             </div>
                             <div className="text-xs font-bold text-[#31313D] truncate">
@@ -1181,9 +1306,9 @@ export default function App() {
             </div>
           </section>
         ) : (
-          /* БЛОК 2Б: ІСТОРІЯ (ТЕХНІКА ТА КЛЮЧ) */
-          <section className="bg-white rounded-2xl border border-[#C2CCDB] p-4 shadow-xs space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 bg-[#E0E5EB] p-1 rounded-xl">
+          /* БЛОК 2Б: ІСТОРІЯ (ТЕХНІКА + КОМПАКТНИЙ ЛІДЕР ТИЖНЯ + КЛЮЧ) */
+          <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
               <button
                 onClick={() => setHistoryFilter('machines')}
                 className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
@@ -1210,6 +1335,29 @@ export default function App() {
 
             {historyFilter === 'machines' ? (
               <div className="space-y-2.5">
+                {/* Компактна міні-статистика лідера за 7 днів */}
+                {weeklyTopLeader && (
+                  <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-[#EFB548]/20 via-[#EEF3F8] to-[#D6E2F0]/40 border border-[#EFB548]/50 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Trophy className="w-3.5 h-3.5 text-[#EA5C0B] shrink-0" />
+                      <span className="text-[11px] text-[#3D4552] truncate">
+                        Лідер тижня:{' '}
+                        <strong className="text-[#31313D]">
+                          {weeklyTopLeader.employee.full_name}
+                        </strong>
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#31313D] border border-[#D6E2F0] shrink-0">
+                      {weeklyTopLeader.count}{' '}
+                      {weeklyTopLeader.count === 1
+                        ? 'запис'
+                        : weeklyTopLeader.count < 5
+                        ? 'записи'
+                        : 'записів'}
+                    </span>
+                  </div>
+                )}
+
                 {completedBookingsHistory.length === 0 ? (
                   <p className="text-xs text-[#9299A2] text-center py-6">
                     Історія прання та сушки поки що порожня
@@ -1222,7 +1370,7 @@ export default function App() {
                     return (
                       <div
                         key={b.id}
-                        className={`p-3 rounded-xl border border-[#E0E5EB] border-l-4 flex items-center justify-between gap-2 ${
+                        className={`p-3 rounded-xl border border-[#E3ECF5] border-l-4 flex items-center justify-between gap-2 ${
                           isWasher
                             ? 'bg-[#EA5C0B]/5 border-l-[#EA5C0B]'
                             : 'bg-[#3764B0]/5 border-l-[#3764B0]'
@@ -1290,7 +1438,7 @@ export default function App() {
                     return (
                       <div
                         key={item.id}
-                        className="p-3 rounded-xl bg-[#F3F5F7] border border-[#E0E5EB] flex items-center justify-between gap-2"
+                        className="p-3 rounded-xl bg-[#EEF3F8]/70 border border-[#E3ECF5] flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {empAvatar ? (
