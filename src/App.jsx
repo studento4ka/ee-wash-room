@@ -49,13 +49,13 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
-const SNOWFLAKES = Array.from({ length: 18 }, (_, i) => ({
+const SNOWFLAKES = Array.from({ length: 26 }, (_, i) => ({
   id: i,
-  left: `${(i * 5.7 + 3) % 98}%`,
-  size: i % 3 === 0 ? 5 : i % 2 === 0 ? 4 : 3,
-  duration: `${10 + (i % 6) * 2.2}s`,
-  delay: `-${(i * 1.4) % 10}s`,
-  opacity: i % 2 === 0 ? 0.65 : 0.4,
+  left: `${(i * 3.9 + 2) % 98}%`,
+  size: i % 4 === 0 ? 6 : i % 2 === 0 ? 4.5 : 3,
+  duration: `${8.5 + (i % 6) * 2.1}s`,
+  delay: `-${(i * 1.1) % 9}s`,
+  opacity: i % 3 === 0 ? 0.85 : 0.55,
 }));
 
 const LOADING_JOKES = [
@@ -72,18 +72,18 @@ function SnowfallOverlay() {
       <style>{`
         @keyframes eeSnowFall {
           0% {
-            transform: translateY(-12px) translateX(0px);
+            transform: translateY(-14px) translateX(0px);
           }
           50% {
-            transform: translateY(50vh) translateX(10px);
+            transform: translateY(50vh) translateX(12px);
           }
           100% {
-            transform: translateY(105vh) translateX(-6px);
+            transform: translateY(105vh) translateX(-8px);
           }
         }
-        @keyframes eeBulbGlow {
-          0%, 100% { opacity: 0.45; transform: scale(0.95); }
-          50% { opacity: 1; transform: scale(1.15); }
+        @keyframes eeStarTwinkle {
+          0%, 100% { opacity: 0.35; transform: scale(0.9); }
+          50% { opacity: 1; transform: scale(1.2); }
         }
       `}</style>
       <div
@@ -100,7 +100,7 @@ function SnowfallOverlay() {
               opacity: flake.opacity,
               animation: `eeSnowFall ${flake.duration} linear ${flake.delay} infinite`,
             }}
-            className="absolute -top-3 rounded-full bg-white shadow-[0_0_4px_rgba(148,184,224,0.85)]"
+            className="absolute -top-3 rounded-full bg-white shadow-[0_0_5px_rgba(125,172,226,0.95)]"
           />
         ))}
       </div>
@@ -115,21 +115,19 @@ function WinterLoader() {
   );
 
   return (
-    <div className="min-h-screen bg-[#EEF3F8] flex flex-col items-center justify-center px-6 text-center relative">
+    <div className="min-h-screen bg-[#E8F1FA] flex flex-col items-center justify-center px-6 text-center relative">
       <SnowfallOverlay />
 
-      {/* Ілюмінатор пральної машинки */}
-      <div className="relative w-20 h-20 rounded-full bg-white border-4 border-[#31313D] shadow-md flex items-center justify-center mb-4">
-        <div className="w-14 h-14 rounded-full bg-gradient-to-b from-[#DCE6F2] to-[#EEF3F8] border-2 border-[#EA5C0B]/40 flex items-center justify-center overflow-hidden">
+      <div className="relative w-20 h-20 rounded-full bg-white border-4 border-[#1B3358] shadow-md flex items-center justify-center mb-4">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-b from-[#D5E6F7] to-[#EEF5FC] border-2 border-[#EA5C0B]/40 flex items-center justify-center overflow-hidden">
           <span className="text-2xl animate-spin" style={{ animationDuration: '2.4s' }}>
             ❄️
           </span>
         </div>
-        {/* Ручка люка */}
         <span className="w-1.5 h-5 rounded-full bg-[#EA5C0B] absolute right-1" />
       </div>
 
-      <div className="text-sm font-bold text-[#31313D] tracking-tight">
+      <div className="text-sm font-bold text-[#1B3358] tracking-tight">
         EE Wash Room
       </div>
       <p className="text-xs text-[#3D4552] mt-1.5 max-w-[240px] leading-relaxed">
@@ -139,32 +137,102 @@ function WinterLoader() {
   );
 }
 
-function FestiveGarland() {
-  const colors = ['#EA5C0B', '#EFB548', '#3764B0', '#019F6A', '#EA5C0B', '#EFB548', '#3764B0', '#019F6A', '#EA5C0B'];
+/* Зимовий панорамний фон для верхньої шапки (зірки + місяць + засніжені Карпати з ялинками) */
+function WinterSkyBackdrop({ compact = false }) {
+  const stars = [
+    { top: '18%', left: '16%', size: 2.5, delay: '0s' },
+    { top: '26%', left: '34%', size: 2, delay: '0.7s' },
+    { top: '14%', left: '48%', size: 3, delay: '1.2s' },
+    { top: '28%', left: '62%', size: 2, delay: '0.4s' },
+    { top: '16%', left: '78%', size: 2.5, delay: '1.6s' },
+    { top: '36%', left: '24%', size: 2, delay: '1.1s' },
+    { top: '34%', left: '71%', size: 2, delay: '0.9s' },
+  ];
+
   return (
-    <div
-      aria-hidden="true"
-      className="w-full flex items-center justify-around px-3 py-1 bg-[#282832] border-b border-white/10"
-    >
-      {colors.map((color, idx) => (
-        <span
-          key={idx}
-          style={{
-            backgroundColor: color,
-            boxShadow: `0 0 6px ${color}`,
-            animation: `eeBulbGlow ${1.8 + (idx % 3) * 0.5}s ease-in-out ${idx * 0.25}s infinite`,
-          }}
-          className="w-1.5 h-1.5 rounded-full"
+    <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+      {/* Нічне зимове небо */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#13243E] via-[#213F6B] to-[#3B699E]" />
+
+      {/* М'яке полярне/місячне сяйво */}
+      <div className="absolute -top-8 left-1/2 -translate-x-1/2 w-64 h-36 rounded-full bg-[#8CC5FF]/20 blur-2xl" />
+
+      {/* Мерехтливі зірки у вільній верхній зоні */}
+      {!compact &&
+        stars.map((s, idx) => (
+          <span
+            key={idx}
+            style={{
+              top: s.top,
+              left: s.left,
+              width: `${s.size}px`,
+              height: `${s.size}px`,
+              animation: `eeStarTwinkle ${2.2 + (idx % 3) * 0.6}s ease-in-out ${s.delay} infinite`,
+            }}
+            className="absolute rounded-full bg-white shadow-[0_0_6px_#ffffff]"
+          />
+        ))}
+
+      {/* Тонкий півмісяць по центру зверху */}
+      {!compact && (
+        <svg
+          viewBox="0 0 24 24"
+          className="w-5 h-5 absolute top-7 left-1/2 -translate-x-1/2 text-[#FFF3C4] opacity-85 drop-shadow-[0_0_8px_rgba(255,243,196,0.8)]"
+          fill="currentColor"
+        >
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      )}
+
+      {/* Засніжені гори, ялинки та плавний перехід у фон сторінки */}
+      <svg
+        viewBox="0 0 400 54"
+        preserveAspectRatio="none"
+        className="absolute bottom-0 left-0 w-full h-9"
+      >
+        {/* Дальні блакитні снігові схили */}
+        <path
+          d="M0,36 Q65,14 140,30 T295,24 T400,32 L400,54 L0,54 Z"
+          fill="#8BB4DF"
+          fillOpacity="0.45"
         />
-      ))}
+
+        {/* Силуети засніжених ялинок */}
+        <g fill="#193459">
+          <polygon points="34,34 27,46 41,46" />
+          <polygon points="34,27 28,38 40,38" />
+          <polygon points="48,37 42,47 54,47" />
+          <polygon points="48,31 43,40 53,40" />
+
+          <polygon points="338,33 331,46 345,46" />
+          <polygon points="338,26 332,37 344,37" />
+          <polygon points="354,36 348,47 360,47" />
+          <polygon points="354,30 349,39 359,39" />
+          <polygon points="368,38 363,47 373,47" />
+        </g>
+
+        {/* Снігові шапки на ялинках */}
+        <g fill="#FFFFFF" fillOpacity="0.9">
+          <polygon points="34,27 30,33 38,33" />
+          <polygon points="48,31 45,36 51,36" />
+          <polygon points="338,26 334,32 342,32" />
+          <polygon points="354,30 351,35 357,35" />
+        </g>
+
+        {/* Передній сніговий замет, що зливається з фоном #E8F1FA */}
+        <path
+          d="M0,42 Q95,28 195,40 T400,37 L400,54 L0,54 Z"
+          fill="#E8F1FA"
+        />
+      </svg>
     </div>
   );
 }
 
 function RoomNumberInput({ valueDigits, onChangeDigits }) {
   return (
-    <div className="flex items-center border border-[#D6E2F0] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
-      <span className="px-3 py-2.5 bg-[#E3ECF5] text-[#31313D] font-bold text-xs select-none border-r border-[#D6E2F0]">
+    <div className="flex items-center border border-[#D2E2F3] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
+      <span className="px-3 py-2.5 bg-[#E3ECF5] text-[#31313D] font-bold text-xs select-none border-r border-[#D2E2F3]">
         4-
       </span>
       <input
@@ -229,17 +297,21 @@ export default function App() {
       tg.ready();
       tg.expand();
 
-      if (tg.disableVerticalSwipes) {
-        tg.disableVerticalSwipes();
-      }
-      if (tg.requestFullscreen) {
-        tg.requestFullscreen();
-      }
-      if (tg.setHeaderColor) {
-        tg.setHeaderColor('#31313D');
-      }
-      if (tg.setBackgroundColor) {
-        tg.setBackgroundColor('#EEF3F8');
+      try {
+        if (tg.disableVerticalSwipes) {
+          tg.disableVerticalSwipes();
+        }
+        if (tg.requestFullscreen) {
+          tg.requestFullscreen();
+        }
+        if (tg.setHeaderColor) {
+          tg.setHeaderColor('#13243E');
+        }
+        if (tg.setBackgroundColor) {
+          tg.setBackgroundColor('#E8F1FA');
+        }
+      } catch (e) {
+        // Ігноруємо у звичайному браузері або версіях Telegram < 8.0
       }
     }
     loadAllData();
@@ -613,43 +685,47 @@ export default function App() {
           paddingTop:
             'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 16px)',
         }}
-        className="min-h-screen bg-[#EEF3F8] px-4 pb-4 flex flex-col justify-center max-w-md mx-auto relative"
+        className="min-h-screen bg-[#E8F1FA] px-4 pb-4 flex flex-col justify-center max-w-md mx-auto relative"
       >
         <SnowfallOverlay />
 
-        <div className="bg-white rounded-2xl shadow-sm border border-[#D6E2F0] overflow-hidden">
-          <FestiveGarland />
-          <div className="p-6">
-            <div className="flex items-center gap-3 mb-5">
+        <div className="bg-white rounded-2xl shadow-sm border border-[#D2E2F3] overflow-hidden">
+          {/* Зимова шапка картки онбордингу */}
+          <div className="relative px-6 pt-5 pb-9 text-white overflow-hidden">
+            <WinterSkyBackdrop compact />
+            <div className="relative z-10 flex items-center gap-3">
               <img
                 src="/logo.png"
                 alt="Elementum Energy"
-                className="w-12 h-12 rounded-xl object-cover shadow-xs"
+                className="w-12 h-12 rounded-xl object-cover shadow-xs border border-white/20"
               />
               <div>
-                <h1 className="text-lg font-bold text-[#31313D] leading-tight">
-                  EE Wash Room 🎄
+                <h1 className="text-lg font-bold text-white leading-tight flex items-center gap-1.5">
+                  <span>EE Wash Room</span>
+                  <span>❄️</span>
                 </h1>
-                <p className="text-xs text-[#3D4552] mt-0.5">
+                <p className="text-xs text-[#D5E6F7] mt-0.5">
                   Побутова кімната • Elementum Energy
                 </p>
               </div>
             </div>
+          </div>
 
+          <div className="px-6 pb-6 pt-2">
             {authStep === 'phone' && (
               <div className="space-y-4">
                 <button
                   onClick={handleTelegramContact}
-                  className="w-full py-3 px-4 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 transition"
+                  className="w-full py-3 px-4 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 transition"
                 >
                   <Phone className="w-4 h-4" />
                   Поділитися номером телефону
                 </button>
 
                 <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-[#D6E2F0]"></div>
+                  <div className="flex-grow border-t border-[#D2E2F3]"></div>
                   <span className="flex-shrink mx-3 text-[11px] text-[#9299A2]">або введи вручну</span>
-                  <div className="flex-grow border-t border-[#D6E2F0]"></div>
+                  <div className="flex-grow border-t border-[#D2E2F3]"></div>
                 </div>
 
                 <div className="flex gap-2">
@@ -658,11 +734,11 @@ export default function App() {
                     placeholder="+380671234567"
                     value={manualPhone}
                     onChange={(e) => setManualPhone(e.target.value)}
-                    className="flex-1 px-3 py-2.5 border border-[#D6E2F0] rounded-xl text-xs text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                    className="flex-1 px-3 py-2.5 border border-[#D2E2F3] rounded-xl text-xs text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
                   />
                   <button
                     onClick={() => processPhoneNumber(manualPhone)}
-                    className="px-4 py-2.5 bg-[#31313D] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition"
+                    className="px-4 py-2.5 bg-[#1B3358] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition"
                   >
                     Далі
                   </button>
@@ -691,9 +767,9 @@ export default function App() {
                     setAuthError('');
                     setAuthStep('select_employee');
                   }}
-                  className="w-full p-4 rounded-xl border-2 border-[#D6E2F0] hover:border-[#EA5C0B] bg-[#EEF3F8]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+                  className="w-full p-4 rounded-xl border-2 border-[#D2E2F3] hover:border-[#EA5C0B] bg-[#E8F1FA]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-[#31313D] text-white flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#1B3358] text-white flex items-center justify-center shrink-0">
                     <Briefcase className="w-5 h-5" />
                   </div>
                   <div>
@@ -710,7 +786,7 @@ export default function App() {
                     setGuestPhone(enteredPhone || manualPhone);
                     setAuthStep('guest_register');
                   }}
-                  className="w-full p-4 rounded-xl border-2 border-[#D6E2F0] hover:border-[#EA5C0B] bg-[#EEF3F8]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
+                  className="w-full p-4 rounded-xl border-2 border-[#D2E2F3] hover:border-[#EA5C0B] bg-[#E8F1FA]/60 hover:bg-[#EFB548]/15 text-left transition flex items-center gap-3"
                 >
                   <div className="w-10 h-10 rounded-xl bg-[#EA5C0B] text-white flex items-center justify-center shrink-0">
                     <UserPlus className="w-5 h-5" />
@@ -746,10 +822,10 @@ export default function App() {
                     placeholder="Пошук за прізвищем або ім'ям..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 border border-[#D6E2F0] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full pl-9 pr-3 py-2 border border-[#D2E2F3] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
-                <div className="max-h-60 overflow-y-auto divide-y divide-[#E3ECF5] border border-[#D6E2F0] rounded-xl">
+                <div className="max-h-60 overflow-y-auto divide-y divide-[#E3ECF5] border border-[#D2E2F3] rounded-xl">
                   {unregisteredEmployees.length === 0 ? (
                     <div className="p-4 text-center text-xs text-[#9299A2]">
                       Незареєстрованих співробітників за цим запитом не знайдено
@@ -798,7 +874,7 @@ export default function App() {
                     placeholder="Наприклад: Іванка Савюк"
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#D6E2F0] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
 
@@ -813,7 +889,7 @@ export default function App() {
                       placeholder="+380..."
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-[#D6E2F0] rounded-xl text-xs bg-[#EEF3F8] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
+                      className="w-full px-3 py-2.5 border border-[#D2E2F3] rounded-xl text-xs bg-[#E8F1FA] focus:bg-white focus:outline-none focus:border-[#EA5C0B]"
                     />
                   </div>
                   <div>
@@ -830,7 +906,7 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={busyAction}
-                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition mt-2"
+                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition mt-2"
                 >
                   {busyAction ? 'Збереження...' : 'Продовжити'}
                 </button>
@@ -860,7 +936,7 @@ export default function App() {
                 <button
                   type="submit"
                   disabled={busyAction}
-                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition"
+                  className="w-full py-3 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition"
                 >
                   {busyAction ? 'Збереження...' : 'Продовжити'}
                 </button>
@@ -895,56 +971,57 @@ export default function App() {
   const holder = keyStatus?.holder;
 
   return (
-    <div className="min-h-screen bg-[#EEF3F8] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
+    <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
       <SnowfallOverlay />
 
-      {/* Шапка профілю + зимова гірлянда + назва санаторію */}
-      <header className="bg-[#31313D] text-white sticky top-0 z-10 shadow-sm">
+      {/* Зимова шапка: зоряне небо + місяць + засніжені Карпати з ялинками */}
+      <header className="text-white sticky top-0 z-10 relative overflow-hidden">
+        <WinterSkyBackdrop />
+
         <div
           style={{
             paddingTop:
-              'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
+              'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 18px)',
           }}
-          className="px-4 pb-3 flex items-center justify-between gap-2"
+          className="relative z-10 px-4 pb-10 flex items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {currentUser.photo_url ? (
               <img
                 src={currentUser.photo_url}
                 alt=""
-                className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shrink-0"
+                className="w-9 h-9 rounded-full object-cover border-2 border-[#EA5C0B] shadow-xs shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-full bg-[#EA5C0B] text-white font-bold flex items-center justify-center text-xs shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#EA5C0B] text-white font-bold flex items-center justify-center text-xs shadow-xs shrink-0">
                 {currentUser.full_name.slice(0, 2)}
               </div>
             )}
             <div className="min-w-0">
-              <div className="text-xs font-bold text-white leading-tight truncate">
+              <div className="text-xs font-bold text-white leading-tight truncate drop-shadow-xs">
                 {currentUser.full_name}
               </div>
-              <div className="text-[11px] text-[#C2CCDB] truncate">
+              <div className="text-[11px] text-[#D5E6F7] truncate">
                 Кімната №{currentUser.room_number}
               </div>
             </div>
           </div>
 
-          <div className="text-right shrink-0 pl-2 border-l border-[#9299A2]/30">
-            <div className="text-[10px] font-bold tracking-wide text-[#EFB548] uppercase leading-tight flex items-center justify-end gap-1">
+          <div className="text-right shrink-0 pl-2.5 border-l border-white/25">
+            <div className="text-[10px] font-bold tracking-wide text-[#FFE082] uppercase leading-tight flex items-center justify-end gap-1 drop-shadow-xs">
               <span>ARDEN PALACE</span>
               <span>🎄</span>
             </div>
-            <div className="text-[9px] text-[#C2CCDB] leading-tight">
+            <div className="text-[9px] text-[#D5E6F7] leading-tight">
               Medical Resort &amp; SPA
             </div>
           </div>
         </div>
-        <FestiveGarland />
       </header>
 
-      <main className="p-4 space-y-4 flex-1">
+      <main className="px-4 -mt-2 space-y-4 flex-1 relative z-10">
         {/* БЛОК 1: СТАТУС КЛЮЧА (У ДВЕРЯХ / НА РУКАХ) */}
-        <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs">
+        <section className="bg-white rounded-2xl border border-[#D2E2F3] border-t-2 border-t-white p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Key className="w-5 h-5 text-[#EA5C0B]" />
@@ -969,7 +1046,7 @@ export default function App() {
               <button
                 onClick={handleTakeKey}
                 disabled={busyAction}
-                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#31313D] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
+                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
               >
                 <Key className="w-4 h-4" />
                 Я взяв(ла) ключ
@@ -987,7 +1064,7 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="p-3 bg-[#EEF3F8]/75 border border-[#D6E2F0] rounded-xl flex items-center justify-between gap-2">
+              <div className="p-3 bg-[#E8F1FA]/75 border border-[#D2E2F3] rounded-xl flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
                   {holder?.photo_url ? (
                     <img
@@ -1019,7 +1096,7 @@ export default function App() {
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="p-2.5 bg-[#3764B0] text-white rounded-xl hover:bg-[#2C3056] transition shrink-0"
+                    className="p-2.5 bg-[#3764B0] text-white rounded-xl hover:bg-[#1B3358] transition shrink-0"
                     title="Написати в Telegram"
                   >
                     <MessageCircle className="w-4 h-4" />
@@ -1031,7 +1108,7 @@ export default function App() {
                 <button
                   onClick={handleReturnKey}
                   disabled={busyAction}
-                  className="w-full py-3 bg-[#31313D] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-[#1B3358] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
                   Залишив(ла) ключ у дверях
@@ -1050,13 +1127,13 @@ export default function App() {
         </section>
 
         {/* ПЕРЕМИКАЧ: АКТУАЛЬНИЙ ГРАФІК / ІСТОРІЯ */}
-        <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
           <button
             onClick={() => setMainView('queue')}
             className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               mainView === 'queue'
-                ? 'bg-[#31313D] text-white shadow-xs'
-                : 'text-[#3D4552] hover:text-[#31313D]'
+                ? 'bg-[#1B3358] text-white shadow-xs'
+                : 'text-[#3D4552] hover:text-[#1B3358]'
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -1066,8 +1143,8 @@ export default function App() {
             onClick={() => setMainView('history')}
             className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
               mainView === 'history'
-                ? 'bg-[#31313D] text-white shadow-xs'
-                : 'text-[#3D4552] hover:text-[#31313D]'
+                ? 'bg-[#1B3358] text-white shadow-xs'
+                : 'text-[#3D4552] hover:text-[#1B3358]'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -1077,8 +1154,8 @@ export default function App() {
 
         {mainView === 'queue' ? (
           /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ */
-          <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
+          <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
               <button
                 onClick={() => {
                   setActiveTab('washer');
@@ -1087,7 +1164,7 @@ export default function App() {
                 className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                   activeTab === 'washer'
                     ? 'bg-[#EA5C0B] text-white shadow-xs'
-                    : 'text-[#3D4552] hover:text-[#31313D]'
+                    : 'text-[#3D4552] hover:text-[#1B3358]'
                 }`}
               >
                 <WashingMachine className="w-4 h-4" />
@@ -1101,7 +1178,7 @@ export default function App() {
                 className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                   activeTab === 'dryer'
                     ? 'bg-[#3764B0] text-white shadow-xs'
-                    : 'text-[#3D4552] hover:text-[#31313D]'
+                    : 'text-[#3D4552] hover:text-[#1B3358]'
                 }`}
               >
                 <Wind className="w-4 h-4" />
@@ -1142,12 +1219,12 @@ export default function App() {
                   <Calendar className="w-4 h-4 text-[#EA5C0B]" />
                   Забронювати слот
                 </span>
-                <div className="flex gap-1 bg-[#DCE6F2] p-0.5 rounded-lg text-[11px]">
+                <div className="flex gap-1 bg-[#D5E4F4] p-0.5 rounded-lg text-[11px]">
                   <button
                     type="button"
                     onClick={() => setSelectedDay('today')}
                     className={`px-2.5 py-1 rounded-md font-bold transition ${
-                      selectedDay === 'today' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
+                      selectedDay === 'today' ? 'bg-white text-[#1B3358] shadow-xs' : 'text-[#3D4552]'
                     }`}
                   >
                     Сьогодні
@@ -1156,7 +1233,7 @@ export default function App() {
                     type="button"
                     onClick={() => setSelectedDay('tomorrow')}
                     className={`px-2.5 py-1 rounded-md font-bold transition ${
-                      selectedDay === 'tomorrow' ? 'bg-white text-[#31313D] shadow-xs' : 'text-[#3D4552]'
+                      selectedDay === 'tomorrow' ? 'bg-white text-[#1B3358] shadow-xs' : 'text-[#3D4552]'
                     }`}
                   >
                     Завтра
@@ -1172,7 +1249,7 @@ export default function App() {
                     required
                     value={startTimeInput}
                     onChange={(e) => setStartTimeInput(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#D6E2F0] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
                 <div>
@@ -1185,8 +1262,8 @@ export default function App() {
                         onClick={() => setDurationHours(h)}
                         className={`py-2 rounded-xl text-[11px] font-bold border transition ${
                           durationHours === h
-                            ? 'bg-[#31313D] text-white border-[#31313D]'
-                            : 'bg-white text-[#31313D] border-[#D6E2F0]'
+                            ? 'bg-[#1B3358] text-white border-[#1B3358]'
+                            : 'bg-white text-[#31313D] border-[#D2E2F3]'
                         }`}
                       >
                         +{h} г
@@ -1201,8 +1278,8 @@ export default function App() {
                 disabled={busyAction}
                 className={`w-full py-2.5 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${
                   activeTab === 'washer'
-                    ? 'bg-[#EA5C0B] hover:bg-[#31313D]'
-                    : 'bg-[#3764B0] hover:bg-[#31313D]'
+                    ? 'bg-[#EA5C0B] hover:bg-[#1B3358]'
+                    : 'bg-[#3764B0] hover:bg-[#1B3358]'
                 }`}
               >
                 <Plus className="w-4 h-4" />
@@ -1245,7 +1322,7 @@ export default function App() {
                         className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                           isMine
                             ? 'bg-[#EFB548]/25 border-[#EA5C0B]/50'
-                            : 'bg-[#EEF3F8]/70 border-[#D6E2F0]'
+                            : 'bg-[#E8F1FA]/70 border-[#D2E2F3]'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1253,16 +1330,16 @@ export default function App() {
                             <img
                               src={personAvatar}
                               alt=""
-                              className="w-9 h-9 rounded-full object-cover border border-[#D6E2F0] shrink-0"
+                              className="w-9 h-9 rounded-full object-cover border border-[#D2E2F3] shrink-0"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[11px] shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-[#1B3358]/10 text-[#1B3358] font-bold flex items-center justify-center text-[11px] shrink-0">
                               {b.employee?.full_name?.slice(0, 2)}
                             </div>
                           )}
 
                           <div className="min-w-0">
-                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#D6E2F0] rounded-md text-[10px] font-bold text-[#31313D]">
+                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#D2E2F3] rounded-md text-[10px] font-bold text-[#31313D]">
                               {formatTime(b.start_time)}–{formatTime(b.end_time)}
                             </div>
                             <div className="text-xs font-bold text-[#31313D] truncate">
@@ -1307,13 +1384,13 @@ export default function App() {
           </section>
         ) : (
           /* БЛОК 2Б: ІСТОРІЯ (ТЕХНІКА + КОМПАКТНИЙ ЛІДЕР ТИЖНЯ + КЛЮЧ) */
-          <section className="bg-white rounded-2xl border border-[#D6E2F0] p-4 shadow-xs space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 bg-[#DCE6F2] p-1 rounded-xl">
+          <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
               <button
                 onClick={() => setHistoryFilter('machines')}
                 className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                   historyFilter === 'machines'
-                    ? 'bg-white text-[#31313D] shadow-xs'
+                    ? 'bg-white text-[#1B3358] shadow-xs'
                     : 'text-[#3D4552]'
                 }`}
               >
@@ -1324,7 +1401,7 @@ export default function App() {
                 onClick={() => setHistoryFilter('key')}
                 className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                   historyFilter === 'key'
-                    ? 'bg-white text-[#31313D] shadow-xs'
+                    ? 'bg-white text-[#1B3358] shadow-xs'
                     : 'text-[#3D4552]'
                 }`}
               >
@@ -1335,9 +1412,8 @@ export default function App() {
 
             {historyFilter === 'machines' ? (
               <div className="space-y-2.5">
-                {/* Компактна міні-статистика лідера за 7 днів */}
                 {weeklyTopLeader && (
-                  <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-[#EFB548]/20 via-[#EEF3F8] to-[#D6E2F0]/40 border border-[#EFB548]/50 flex items-center justify-between gap-2">
+                  <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-[#EFB548]/20 via-[#E8F1FA] to-[#D2E2F3]/50 border border-[#EFB548]/50 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Trophy className="w-3.5 h-3.5 text-[#EA5C0B] shrink-0" />
                       <span className="text-[11px] text-[#3D4552] truncate">
@@ -1347,7 +1423,7 @@ export default function App() {
                         </strong>
                       </span>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#31313D] border border-[#D6E2F0] shrink-0">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#31313D] border border-[#D2E2F3] shrink-0">
                       {weeklyTopLeader.count}{' '}
                       {weeklyTopLeader.count === 1
                         ? 'запис'
@@ -1384,7 +1460,7 @@ export default function App() {
                               className="w-8 h-8 rounded-full object-cover shrink-0"
                             />
                           ) : (
-                            <div className="w-8 h-8 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[10px] shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-[#1B3358]/10 text-[#1B3358] font-bold flex items-center justify-center text-[10px] shrink-0">
                               {b.employee?.full_name?.slice(0, 2)}
                             </div>
                           )}
@@ -1438,7 +1514,7 @@ export default function App() {
                     return (
                       <div
                         key={item.id}
-                        className="p-3 rounded-xl bg-[#EEF3F8]/70 border border-[#E3ECF5] flex items-center justify-between gap-2"
+                        className="p-3 rounded-xl bg-[#E8F1FA]/70 border border-[#E3ECF5] flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {empAvatar ? (
@@ -1448,7 +1524,7 @@ export default function App() {
                               className="w-8 h-8 rounded-full object-cover shrink-0"
                             />
                           ) : (
-                            <div className="w-8 h-8 rounded-full bg-[#31313D]/10 text-[#31313D] font-bold flex items-center justify-center text-[10px] shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-[#1B3358]/10 text-[#1B3358] font-bold flex items-center justify-center text-[10px] shrink-0">
                               {item.employee?.full_name?.slice(0, 2)}
                             </div>
                           )}
