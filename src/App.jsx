@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
-  LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft, Trophy
+  LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft, Trophy, Clock
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -48,6 +48,29 @@ const timeAgo = (iso) => {
   const m = diffMin % 60;
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
+
+// Найближча наступна 15-хвилинка (12:04 -> 12:15, 12:14 -> 12:15, 12:15 -> 12:30)
+const getNextQuarterHourTime = (baseDate = new Date()) => {
+  const d = new Date(baseDate.getTime());
+  const currentMinutes = d.getMinutes();
+  const nextQuarter = (Math.floor(currentMinutes / 15) + 1) * 15;
+  d.setMinutes(nextQuarter, 0, 0);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+};
+
+// Варіанти тривалості від 15 хв до 3 год з кроком 15 хв
+const DURATION_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
+  const minutes = (idx + 1) * 15;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  let label = '';
+  if (h === 0) label = `${m} хв`;
+  else if (m === 0) label = `${h} год`;
+  else label = `${h} год ${m} хв`;
+  return { minutes, label };
+});
 
 const SNOWFLAKES = Array.from({ length: 26 }, (_, i) => ({
   id: i,
@@ -137,7 +160,6 @@ function WinterLoader() {
   );
 }
 
-/* Зимовий панорамний фон для верхньої шапки (зірки + місяць + засніжені Карпати з ялинками) */
 function WinterSkyBackdrop({ compact = false }) {
   const stars = [
     { top: '18%', left: '16%', size: 2.5, delay: '0s' },
@@ -151,13 +173,9 @@ function WinterSkyBackdrop({ compact = false }) {
 
   return (
     <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
-      {/* Нічне зимове небо */}
       <div className="absolute inset-0 bg-gradient-to-b from-[#13243E] via-[#213F6B] to-[#3B699E]" />
-
-      {/* М'яке полярне/місячне сяйво */}
       <div className="absolute -top-8 left-1/2 -translate-x-1/2 w-64 h-36 rounded-full bg-[#8CC5FF]/20 blur-2xl" />
 
-      {/* Мерехтливі зірки у вільній верхній зоні */}
       {!compact &&
         stars.map((s, idx) => (
           <span
@@ -173,7 +191,6 @@ function WinterSkyBackdrop({ compact = false }) {
           />
         ))}
 
-      {/* Тонкий півмісяць по центру зверху */}
       {!compact && (
         <svg
           viewBox="0 0 24 24"
@@ -184,20 +201,17 @@ function WinterSkyBackdrop({ compact = false }) {
         </svg>
       )}
 
-      {/* Засніжені гори, ялинки та плавний перехід у фон сторінки */}
       <svg
         viewBox="0 0 400 54"
         preserveAspectRatio="none"
         className="absolute bottom-0 left-0 w-full h-9"
       >
-        {/* Дальні блакитні снігові схили */}
         <path
           d="M0,36 Q65,14 140,30 T295,24 T400,32 L400,54 L0,54 Z"
           fill="#8BB4DF"
           fillOpacity="0.45"
         />
 
-        {/* Силуети засніжених ялинок */}
         <g fill="#193459">
           <polygon points="34,34 27,46 41,46" />
           <polygon points="34,27 28,38 40,38" />
@@ -211,7 +225,6 @@ function WinterSkyBackdrop({ compact = false }) {
           <polygon points="368,38 363,47 373,47" />
         </g>
 
-        {/* Снігові шапки на ялинках */}
         <g fill="#FFFFFF" fillOpacity="0.9">
           <polygon points="34,27 30,33 38,33" />
           <polygon points="48,31 45,36 51,36" />
@@ -219,7 +232,6 @@ function WinterSkyBackdrop({ compact = false }) {
           <polygon points="354,30 351,35 357,35" />
         </g>
 
-        {/* Передній сніговий замет, що зливається з фоном #E8F1FA */}
         <path
           d="M0,42 Q95,28 195,40 T400,37 L400,54 L0,54 Z"
           fill="#E8F1FA"
@@ -282,8 +294,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('washer');
   const [selectedDay, setSelectedDay] = useState('today');
-  const [startTimeInput, setStartTimeInput] = useState('14:00');
-  const [durationHours, setDurationHours] = useState(1.5);
+  const [startTimeInput, setStartTimeInput] = useState(() => getNextQuarterHourTime());
+  const [durationMinutes, setDurationMinutes] = useState(90);
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
 
@@ -338,6 +350,7 @@ export default function App() {
       fetchBookings(),
       new Promise((resolve) => setTimeout(resolve, 850)),
     ]);
+    setStartTimeInput(getNextQuarterHourTime());
     setLoading(false);
   };
 
@@ -563,6 +576,25 @@ export default function App() {
     setBusyAction(false);
   };
 
+  const handleDaySwitch = (day) => {
+    setSelectedDay(day);
+    setBookingMsg(null);
+    if (day === 'today') {
+      setStartTimeInput(getNextQuarterHourTime());
+    } else if (startTimeInput === getNextQuarterHourTime()) {
+      setStartTimeInput('09:00');
+    }
+  };
+
+  const calculatedEndTimePreview = useMemo(() => {
+    if (!startTimeInput || !startTimeInput.includes(':')) return '';
+    const [hh, mm] = startTimeInput.split(':').map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) return '';
+    const d = new Date();
+    d.setHours(hh, mm + durationMinutes, 0, 0);
+    return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  }, [startTimeInput, durationMinutes]);
+
   const handleCreateBooking = async (e) => {
     e.preventDefault();
     setBookingMsg(null);
@@ -573,7 +605,7 @@ export default function App() {
     if (selectedDay === 'tomorrow') start.setDate(start.getDate() + 1);
     start.setHours(hh, mm, 0, 0);
 
-    const end = new Date(start.getTime() + durationHours * 60 * 60 * 1000);
+    const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
 
     if (end.getTime() <= Date.now()) {
       setBookingMsg({
@@ -620,18 +652,20 @@ export default function App() {
     fetchBookings();
   };
 
-  const activeScheduleBookings = useMemo(() => {
+  // Об'єднаний актуальний розклад (і пралка, і сушка) на вибраний день
+  const unifiedActiveSchedule = useMemo(() => {
     const target = new Date(nowTick);
     if (selectedDay === 'tomorrow') target.setDate(target.getDate() + 1);
     const targetDateStr = target.toDateString();
 
-    return bookings.filter(
-      (b) =>
-        b.resource === activeTab &&
-        new Date(b.start_time).toDateString() === targetDateStr &&
-        new Date(b.end_time).getTime() > nowTick
-    );
-  }, [bookings, activeTab, selectedDay, nowTick]);
+    return bookings
+      .filter(
+        (b) =>
+          new Date(b.start_time).toDateString() === targetDateStr &&
+          new Date(b.end_time).getTime() > nowTick
+      )
+      .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+  }, [bookings, selectedDay, nowTick]);
 
   const completedBookingsHistory = useMemo(() => {
     return bookings
@@ -690,7 +724,6 @@ export default function App() {
         <SnowfallOverlay />
 
         <div className="bg-white rounded-2xl shadow-sm border border-[#D2E2F3] overflow-hidden">
-          {/* Зимова шапка картки онбордингу */}
           <div className="relative px-6 pt-5 pb-9 text-white overflow-hidden">
             <WinterSkyBackdrop compact />
             <div className="relative z-10 flex items-center gap-3">
@@ -1153,7 +1186,7 @@ export default function App() {
         </div>
 
         {mainView === 'queue' ? (
-          /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ */
+          /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ + ОБ'ЄДНАНИЙ РОЗКЛАД */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
             <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
               <button
@@ -1186,7 +1219,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Статус техніки зараз */}
+            {/* Статус вибраної машинки зараз */}
             <div
               className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
                 currentActiveMachineBooking
@@ -1197,7 +1230,8 @@ export default function App() {
               {currentActiveMachineBooking ? (
                 <div>
                   <div className="font-bold">
-                    Зараз зайнято до {formatTime(currentActiveMachineBooking.end_time)}
+                    {activeTab === 'washer' ? 'Пралка' : 'Сушка'} зайнята до{' '}
+                    {formatTime(currentActiveMachineBooking.end_time)}
                   </div>
                   <div className="text-[11px] text-[#3D4552] mt-0.5">
                     {currentActiveMachineBooking.employee?.full_name} (кімн.{' '}
@@ -1207,7 +1241,7 @@ export default function App() {
               ) : (
                 <div className="font-bold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-                  Зараз вільно
+                  {activeTab === 'washer' ? 'Пралка зараз вільна' : 'Сушка зараз вільна'}
                 </div>
               )}
             </div>
@@ -1222,7 +1256,7 @@ export default function App() {
                 <div className="flex gap-1 bg-[#D5E4F4] p-0.5 rounded-lg text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setSelectedDay('today')}
+                    onClick={() => handleDaySwitch('today')}
                     className={`px-2.5 py-1 rounded-md font-bold transition ${
                       selectedDay === 'today' ? 'bg-white text-[#1B3358] shadow-xs' : 'text-[#3D4552]'
                     }`}
@@ -1231,7 +1265,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedDay('tomorrow')}
+                    onClick={() => handleDaySwitch('tomorrow')}
                     className={`px-2.5 py-1 rounded-md font-bold transition ${
                       selectedDay === 'tomorrow' ? 'bg-white text-[#1B3358] shadow-xs' : 'text-[#3D4552]'
                     }`}
@@ -1249,26 +1283,31 @@ export default function App() {
                     required
                     value={startTimeInput}
                     onChange={(e) => setStartTimeInput(e.target.value)}
-                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs font-bold bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#3D4552] mb-1">Тривалість</label>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[1, 1.5, 2].map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => setDurationHours(h)}
-                        className={`py-2 rounded-xl text-[11px] font-bold border transition ${
-                          durationHours === h
-                            ? 'bg-[#1B3358] text-white border-[#1B3358]'
-                            : 'bg-white text-[#31313D] border-[#D2E2F3]'
-                        }`}
-                      >
-                        +{h} г
-                      </button>
-                    ))}
+                  <label className="block text-[11px] text-[#3D4552] mb-1 flex items-center justify-between">
+                    <span>Тривалість</span>
+                    {calculatedEndTimePreview && (
+                      <span className="text-[10px] font-bold text-[#EA5C0B]">
+                        до {calculatedEndTimePreview}
+                      </span>
+                    )}
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={durationMinutes}
+                      onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                      className="w-full px-3 py-2 pr-7 border border-[#D2E2F3] rounded-xl text-xs font-bold bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B] appearance-none"
+                    >
+                      {DURATION_OPTIONS.map((opt) => (
+                        <option key={opt.minutes} value={opt.minutes}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Clock className="w-3.5 h-3.5 text-[#9299A2] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
               </div>
@@ -1283,7 +1322,7 @@ export default function App() {
                 }`}
               >
                 <Plus className="w-4 h-4" />
-                Записатися в чергу
+                Записатися на {activeTab === 'washer' ? 'пралку' : 'сушку'}
               </button>
 
               {bookingMsg && (
@@ -1300,29 +1339,34 @@ export default function App() {
               )}
             </form>
 
-            {/* Список актуальних бронювань */}
+            {/* ОБ'ЄДНАНИЙ АКТУАЛЬНИЙ РОЗКЛАД (ПРАЛКА + СУШКА РАЗОМ) */}
             <div className="pt-2 border-t border-[#E3ECF5]">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
-                Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({activeScheduleBookings.length})
+                Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
               </h3>
 
-              {activeScheduleBookings.length === 0 ? (
+              {unifiedActiveSchedule.length === 0 ? (
                 <p className="text-xs text-[#9299A2] text-center py-4">
-                  Актуальних записів немає — все вільно
+                  Актуальних записів немає — обидві машини вільні
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {activeScheduleBookings.map((b) => {
+                  {unifiedActiveSchedule.map((b) => {
                     const isMine = b.employee_id === currentUser.id;
+                    const isWasher = b.resource === 'washer';
                     const personAvatar = b.employee?.photo_url;
 
                     return (
                       <div
                         key={b.id}
-                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                          isMine
-                            ? 'bg-[#EFB548]/25 border-[#EA5C0B]/50'
-                            : 'bg-[#E8F1FA]/70 border-[#D2E2F3]'
+                        className={`p-3 rounded-xl border border-l-4 flex items-center justify-between gap-2 ${
+                          isWasher
+                            ? isMine
+                              ? 'bg-[#EFB548]/25 border-[#EA5C0B]/40 border-l-[#EA5C0B]'
+                              : 'bg-[#EA5C0B]/5 border-[#D2E2F3] border-l-[#EA5C0B]'
+                            : isMine
+                            ? 'bg-[#3764B0]/15 border-[#3764B0]/40 border-l-[#3764B0]'
+                            : 'bg-[#3764B0]/5 border-[#D2E2F3] border-l-[#3764B0]'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1339,9 +1383,27 @@ export default function App() {
                           )}
 
                           <div className="min-w-0">
-                            <div className="inline-block px-1.5 py-0.5 mb-1 bg-white border border-[#D2E2F3] rounded-md text-[10px] font-bold text-[#31313D]">
-                              {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                            <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${
+                                  isWasher ? 'bg-[#EA5C0B]' : 'bg-[#3764B0]'
+                                }`}
+                              >
+                                {isWasher ? (
+                                  <>
+                                    <WashingMachine className="w-3 h-3" /> Пралка
+                                  </>
+                                ) : (
+                                  <>
+                                    <Wind className="w-3 h-3" /> Сушка
+                                  </>
+                                )}
+                              </span>
+                              <span className="px-1.5 py-0.5 bg-white border border-[#D2E2F3] rounded-md text-[10px] font-bold text-[#31313D]">
+                                {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                              </span>
                             </div>
+
                             <div className="text-xs font-bold text-[#31313D] truncate">
                               {b.employee?.full_name}
                             </div>
