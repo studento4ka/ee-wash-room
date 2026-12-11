@@ -49,7 +49,6 @@ const timeAgo = (iso) => {
   return `${h} год ${m > 0 ? m + ' хв ' : ''}тому`;
 };
 
-// Найближча наступна 15-хвилинка (12:04 -> 12:15, 12:14 -> 12:15, 12:15 -> 12:30)
 const getNextQuarterHourTime = (baseDate = new Date()) => {
   const d = new Date(baseDate.getTime());
   const currentMinutes = d.getMinutes();
@@ -60,7 +59,6 @@ const getNextQuarterHourTime = (baseDate = new Date()) => {
   return `${hh}:${mm}`;
 };
 
-// Варіанти тривалості від 15 хв до 3 год з кроком 15 хв
 const DURATION_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
   const minutes = (idx + 1) * 15;
   const h = Math.floor(minutes / 60);
@@ -71,6 +69,52 @@ const DURATION_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
   else label = `${h} год ${m} хв`;
   return { minutes, label };
 });
+
+// Конфігурація техніки у фізичному порядку зліва направо
+const MACHINES = [
+  {
+    id: 'dryer',
+    type: 'dryer',
+    shortTitle: 'Сушка',
+    positionLabel: 'Зліва',
+    buttonTitle: 'сушку (зліва)',
+    accentHex: '#3764B0',
+    badgeBg: 'bg-[#3764B0]',
+    selectedRing: 'border-[#3764B0] ring-2 ring-[#3764B0]/25 bg-[#EFF5FC]',
+    rowTint: 'bg-[#3764B0]/5 border-l-[#3764B0]',
+    rowMineTint: 'bg-[#3764B0]/15 border-[#3764B0]/40 border-l-[#3764B0]',
+    Icon: Wind,
+  },
+  {
+    id: 'washer',
+    type: 'washer',
+    shortTitle: 'Пралка №1',
+    positionLabel: 'Центр',
+    buttonTitle: 'Пралку №1 (центр)',
+    accentHex: '#EA5C0B',
+    badgeBg: 'bg-[#EA5C0B]',
+    selectedRing: 'border-[#EA5C0B] ring-2 ring-[#EA5C0B]/25 bg-[#FFF6F0]',
+    rowTint: 'bg-[#EA5C0B]/5 border-l-[#EA5C0B]',
+    rowMineTint: 'bg-[#EFB548]/25 border-[#EA5C0B]/40 border-l-[#EA5C0B]',
+    Icon: WashingMachine,
+  },
+  {
+    id: 'washer_2',
+    type: 'washer',
+    shortTitle: 'Пралка №2',
+    positionLabel: 'Справа',
+    buttonTitle: 'Пралку №2 (справа)',
+    accentHex: '#0D9488',
+    badgeBg: 'bg-[#0D9488]',
+    selectedRing: 'border-[#0D9488] ring-2 ring-[#0D9488]/25 bg-[#F0FDFA]',
+    rowTint: 'bg-[#0D9488]/5 border-l-[#0D9488]',
+    rowMineTint: 'bg-[#0D9488]/15 border-[#0D9488]/40 border-l-[#0D9488]',
+    Icon: WashingMachine,
+  },
+];
+
+const getMachineMeta = (resourceId) =>
+  MACHINES.find((m) => m.id === resourceId) || MACHINES[1];
 
 const SNOWFLAKES = Array.from({ length: 26 }, (_, i) => ({
   id: i,
@@ -108,6 +152,14 @@ function SnowfallOverlay() {
           0%, 100% { opacity: 0.35; transform: scale(0.9); }
           50% { opacity: 1; transform: scale(1.2); }
         }
+        @keyframes eeDrumSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes eeWaterWave {
+          0%, 100% { transform: translateY(0px) rotate(-3deg); }
+          50% { transform: translateY(-2px) rotate(3deg); }
+        }
       `}</style>
       <div
         aria-hidden="true"
@@ -128,6 +180,160 @@ function SnowfallOverlay() {
         ))}
       </div>
     </>
+  );
+}
+
+/* Реалістичний корпус пральної машинки / сушки у стилі Bosch Serie 4 */
+function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
+  const isBusy = Boolean(activeSlot);
+  const isDryer = machine.type === 'dryer';
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`rounded-2xl border-2 transition-all flex flex-col justify-between overflow-hidden text-left relative pt-1.5 pb-1.5 px-1.5 ${
+        isSelected
+          ? `${machine.selectedRing} shadow-md scale-[1.01]`
+          : 'bg-white border-[#D2E2F3] hover:border-[#9299A2]'
+      }`}
+    >
+      {/* 1. ВЕРХНЯ ПАНЕЛЬ BOSCH SERIE 4 (3 зони: лоток | шайба з червоною рискою | чорний LED-дисплей) */}
+      <div className="w-full pb-1.5 mb-1 border-b border-[#CBD5E1] grid grid-cols-3 items-center gap-1">
+        {/* Зліва: лоток зі сріблястою планкою (у сушки — кришка резервуара) */}
+        <div className="h-3.5 rounded-[3px] bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col justify-center overflow-hidden">
+          <div className="w-full h-1 bg-gradient-to-r from-[#CBD5E1] via-[#94A3B8] to-[#CBD5E1]" />
+          {!isDryer && <div className="w-3 h-0.5 bg-[#94A3B8] mx-auto mt-0.5 rounded-full" />}
+        </div>
+
+        {/* Центр: чорна шайба у хромованому обідку з червоною рискою */}
+        <div className="mx-auto w-4 h-4 rounded-full bg-gradient-to-b from-[#E2E8F0] to-[#94A3B8] p-[2px] flex items-center justify-center shadow-2xs">
+          <div className="w-full h-full rounded-full bg-[#1E293B] relative flex items-start justify-center">
+            <span
+              style={{
+                transform: isBusy ? 'rotate(35deg)' : 'rotate(0deg)',
+              }}
+              className="w-[1.5px] h-1.5 bg-[#EF4444] rounded-full origin-bottom transition-transform"
+            />
+          </div>
+        </div>
+
+        {/* Справа: чорний LED-дисплей Bosch */}
+        <div className="h-3.5 rounded-[3px] bg-[#0F172A] border border-[#334155] flex items-center justify-center px-0.5 shadow-inner">
+          <span
+            className={`font-mono text-[7px] font-bold tracking-tighter leading-none ${
+              isBusy ? 'text-[#FB923C]' : 'text-[#475569]'
+            }`}
+          >
+            {isBusy ? formatTime(activeSlot.end_time) : '--:--'}
+          </span>
+        </div>
+      </div>
+
+      {/* 2. ПОЗИЦІЯ ТА НАЗВА */}
+      <div className="w-full text-center mb-1">
+        <span
+          style={
+            isSelected
+              ? { backgroundColor: machine.accentHex, color: '#FFFFFF' }
+              : undefined
+          }
+          className={`inline-block text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded ${
+            isSelected ? '' : 'bg-[#F1F5F9] text-[#3D4552] border border-[#CBD5E1]'
+          }`}
+        >
+          {machine.positionLabel}
+        </span>
+        <div className="text-[11px] font-bold text-[#1E293B] leading-tight mt-0.5">
+          {machine.shortTitle}
+        </div>
+      </div>
+
+      {/* 3. МАСИВНИЙ ДВОКОЛІРНИЙ ЛЮК BOSCH (сріблястий обідок + широка чорна рама) */}
+      <div className="mx-auto my-0.5 relative">
+        {/* Зовнішнє сріблясте кільце */}
+        <div
+          style={{
+            borderColor: isSelected ? machine.accentHex : '#94A3B8',
+          }}
+          className="w-15 h-15 rounded-full bg-gradient-to-b from-[#F1F5F9] via-[#CBD5E1] to-[#94A3B8] border-2 p-[3px] shadow-sm flex items-center justify-center relative"
+        >
+          {/* Широка глянцева чорна внутрішня рама */}
+          <div className="w-full h-full rounded-full bg-gradient-to-br from-[#334155] via-[#0F172A] to-[#020617] p-[4px] flex items-center justify-center relative">
+            {/* Прихована ручка люка справа */}
+            <span className="w-1 h-4 rounded-full bg-[#475569]/80 absolute right-0.5" />
+
+            {/* Скло та металевий барабан */}
+            <div
+              className={`w-full h-full rounded-full overflow-hidden relative flex items-center justify-center border border-white/15 ${
+                isBusy
+                  ? isDryer
+                    ? 'bg-gradient-to-b from-[#FEF3C7] to-[#F59E0B]/40'
+                    : 'bg-gradient-to-b from-[#DBEAFE] to-[#60A5FA]/50'
+                  : 'bg-gradient-to-br from-[#CBD5E1] via-[#94A3B8] to-[#64748B]'
+              }`}
+            >
+              {isBusy ? (
+                <div
+                  style={{ animation: 'eeDrumSpin 2.5s linear infinite' }}
+                  className="w-full h-full relative flex items-center justify-center"
+                >
+                  {isDryer ? (
+                    <>
+                      <span className="w-3.5 h-2 rounded-xs bg-[#EA5C0B] absolute top-1.5 left-1.5 rotate-12" />
+                      <span className="w-3 h-2 rounded-xs bg-[#3764B0] absolute bottom-1.5 right-1.5 -rotate-12" />
+                      <span className="w-2 h-1.5 rounded-full bg-white/90 absolute top-2 right-1.5" />
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        style={{ animation: 'eeWaterWave 1.4s ease-in-out infinite' }}
+                        className="absolute inset-x-0 bottom-0 h-4.5 bg-[#2563EB]/45 rounded-b-full"
+                      />
+                      <span className="w-3 h-2 rounded-xs bg-[#EA5C0B] absolute top-1.5 left-1.5 rotate-45" />
+                      <span className="w-2.5 h-2 rounded-xs bg-[#0D9488] absolute bottom-1.5 right-1.5 -rotate-12" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white absolute top-1 right-2" />
+                      <span className="w-2 h-2 rounded-full bg-white/90 absolute bottom-2 left-1.5" />
+                    </>
+                  )}
+                </div>
+              ) : (
+                /* Перфорація металевого барабана всередині */
+                <div className="w-6 h-6 rounded-full border border-dashed border-white/45 flex items-center justify-center">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#475569]/40 border border-white/30" />
+                </div>
+              )}
+
+              {/* Скляний блік Bosch */}
+              <div className="absolute -top-1 -left-1 w-6 h-3 rounded-full bg-white/45 -rotate-35 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
+        {/* Круглий сервісний лючок фільтра справа внизу (як у Bosch) */}
+        <span className="w-2.5 h-2.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] absolute -bottom-1 -right-2.5" />
+      </div>
+
+      {/* 4. НИЖНІЙ ПЛІНТУС: СТАТУС + ЧАС */}
+      <div className="mt-1.5 pt-1 border-t border-[#E2E8F0] w-full min-h-[26px] flex flex-col items-center justify-center text-center">
+        {isBusy ? (
+          <>
+            <span className="inline-flex items-center gap-1 text-[9px] font-bold text-[#D00000] leading-none">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D00000] shrink-0" />
+              Зайнято
+            </span>
+            <span className="text-[9px] font-bold text-[#3D4552] leading-tight mt-0.5">
+              до {formatTime(activeSlot.end_time)}
+            </span>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#019F6A] leading-tight">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#019F6A] shrink-0" />
+            Вільно
+          </span>
+        )}
+      </div>
+    </button>
   );
 }
 
@@ -652,7 +858,19 @@ export default function App() {
     fetchBookings();
   };
 
-  // Об'єднаний актуальний розклад (і пралка, і сушка) на вибраний день
+  const activeBookingsByMachine = useMemo(() => {
+    const map = {};
+    for (const m of MACHINES) {
+      map[m.id] = bookings.find(
+        (b) =>
+          b.resource === m.id &&
+          new Date(b.start_time).getTime() <= nowTick &&
+          new Date(b.end_time).getTime() > nowTick
+      );
+    }
+    return map;
+  }, [bookings, nowTick]);
+
   const unifiedActiveSchedule = useMemo(() => {
     const target = new Date(nowTick);
     if (selectedDay === 'tomorrow') target.setDate(target.getDate() + 1);
@@ -690,15 +908,6 @@ export default function App() {
     }
     return leader;
   }, [completedBookingsHistory]);
-
-  const currentActiveMachineBooking = useMemo(() => {
-    return bookings.find(
-      (b) =>
-        b.resource === activeTab &&
-        new Date(b.start_time).getTime() <= nowTick &&
-        new Date(b.end_time).getTime() > nowTick
-    );
-  }, [bookings, activeTab, nowTick]);
 
   if (loading) {
     return <WinterLoader />;
@@ -1002,12 +1211,14 @@ export default function App() {
   // --- ГОЛОВНИЙ ЕКРАН ---
   const isKeyMine = keyStatus?.is_taken && keyStatus?.holder_id === currentUser.id;
   const holder = keyStatus?.holder;
+  const selectedMachineMeta = getMachineMeta(activeTab);
+  const selectedMachineCurrentBooking = activeBookingsByMachine[activeTab];
 
   return (
     <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
       <SnowfallOverlay />
 
-      {/* Зимова шапка: зоряне небо + місяць + засніжені Карпати з ялинками */}
+      {/* Зимова шапка */}
       <header className="text-white sticky top-0 z-10 relative overflow-hidden">
         <WinterSkyBackdrop />
 
@@ -1053,7 +1264,7 @@ export default function App() {
       </header>
 
       <main className="px-4 -mt-2 space-y-4 flex-1 relative z-10">
-        {/* БЛОК 1: СТАТУС КЛЮЧА (У ДВЕРЯХ / НА РУКАХ) */}
+        {/* БЛОК 1: СТАТУС КЛЮЧА */}
         <section className="bg-white rounded-2xl border border-[#D2E2F3] border-t-2 border-t-white p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -1186,62 +1397,63 @@ export default function App() {
         </div>
 
         {mainView === 'queue' ? (
-          /* БЛОК 2А: ЧЕРГА НА ПРАЛКУ ТА СУШКУ + ОБ'ЄДНАНИЙ РОЗКЛАД */
+          /* БЛОК 2А: СХЕМА КІМНАТИ (3 РЕАЛЬНІ МАШИНКИ ЗЛІВА НАПРАВО) + БРОНЬ + ЄДИНИЙ РОЗКЛАД */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
-              <button
-                onClick={() => {
-                  setActiveTab('washer');
-                  setBookingMsg(null);
-                }}
-                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  activeTab === 'washer'
-                    ? 'bg-[#EA5C0B] text-white shadow-xs'
-                    : 'text-[#3D4552] hover:text-[#1B3358]'
-                }`}
-              >
-                <WashingMachine className="w-4 h-4" />
-                Пральна машинка
-              </button>
-              <button
-                onClick={() => {
-                  setActiveTab('dryer');
-                  setBookingMsg(null);
-                }}
-                className={`py-2 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  activeTab === 'dryer'
-                    ? 'bg-[#3764B0] text-white shadow-xs'
-                    : 'text-[#3D4552] hover:text-[#1B3358]'
-                }`}
-              >
-                <Wind className="w-4 h-4" />
-                Сушка
-              </button>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-[#3D4552]">
+                  Обери техніку (як стоїть у кімнаті):
+                </span>
+                <span className="text-[10px] text-[#9299A2]">зліва → направо</span>
+              </div>
+
+              {/* 3 реалістичні машинки з панелями керування та круглими люками */}
+              <div className="grid grid-cols-3 gap-2">
+                {MACHINES.map((machine) => (
+                  <RealisticApplianceCard
+                    key={machine.id}
+                    machine={machine}
+                    isSelected={activeTab === machine.id}
+                    activeSlot={activeBookingsByMachine[machine.id]}
+                    onSelect={() => {
+                      setActiveTab(machine.id);
+                      setBookingMsg(null);
+                    }}
+                  />
+                ))}
+              </div>
             </div>
 
-            {/* Статус вибраної машинки зараз */}
+            {/* Детальний статус обраної машинки зараз (фіксована висота, щоб не скакав екран) */}
             <div
-              className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-                currentActiveMachineBooking
+              className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center ${
+                selectedMachineCurrentBooking
                   ? 'bg-[#EFB548]/30 border-[#EA5C0B]/50 text-[#31313D]'
                   : 'bg-[#CBDCD7]/50 border-[#508B7C] text-[#063025]'
               }`}
             >
-              {currentActiveMachineBooking ? (
-                <div>
-                  <div className="font-bold">
-                    {activeTab === 'washer' ? 'Пралка' : 'Сушка'} зайнята до{' '}
-                    {formatTime(currentActiveMachineBooking.end_time)}
+              {selectedMachineCurrentBooking ? (
+                <div className="min-w-0">
+                  <div className="font-bold leading-snug truncate">
+                    {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зайнята до{' '}
+                    {formatTime(selectedMachineCurrentBooking.end_time)}
                   </div>
-                  <div className="text-[11px] text-[#3D4552] mt-0.5">
-                    {currentActiveMachineBooking.employee?.full_name} (кімн.{' '}
-                    {currentActiveMachineBooking.employee?.room_number})
+                  <div className="text-[11px] text-[#3D4552] mt-0.5 leading-snug truncate">
+                    {selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
+                    {selectedMachineCurrentBooking.employee?.room_number})
                   </div>
                 </div>
               ) : (
-                <div className="font-bold flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-                  {activeTab === 'washer' ? 'Пралка зараз вільна' : 'Сушка зараз вільна'}
+                <div className="min-w-0">
+                  <div className="font-bold flex items-center gap-1.5 leading-snug">
+                    <CheckCircle2 className="w-4 h-4 text-[#019F6A] shrink-0" />
+                    <span className="truncate">
+                      {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зараз вільна
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#063025]/80 mt-0.5 leading-snug pl-5.5">
+                    Можна бронювати слот прямо зараз
+                  </div>
                 </div>
               )}
             </div>
@@ -1315,14 +1527,10 @@ export default function App() {
               <button
                 type="submit"
                 disabled={busyAction}
-                className={`w-full py-2.5 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${
-                  activeTab === 'washer'
-                    ? 'bg-[#EA5C0B] hover:bg-[#1B3358]'
-                    : 'bg-[#3764B0] hover:bg-[#1B3358]'
-                }`}
+                className={`w-full py-2.5 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${selectedMachineMeta.badgeBg} hover:opacity-95`}
               >
                 <Plus className="w-4 h-4" />
-                Записатися на {activeTab === 'washer' ? 'пралку' : 'сушку'}
+                Записатися на {selectedMachineMeta.buttonTitle}
               </button>
 
               {bookingMsg && (
@@ -1339,7 +1547,7 @@ export default function App() {
               )}
             </form>
 
-            {/* ОБ'ЄДНАНИЙ АКТУАЛЬНИЙ РОЗКЛАД (ПРАЛКА + СУШКА РАЗОМ) */}
+            {/* ОБ'ЄДНАНИЙ АКТУАЛЬНИЙ РОЗКЛАД (УСІ 3 МАШИНИ РАЗОМ) */}
             <div className="pt-2 border-t border-[#E3ECF5]">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
                 Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
@@ -1347,26 +1555,21 @@ export default function App() {
 
               {unifiedActiveSchedule.length === 0 ? (
                 <p className="text-xs text-[#9299A2] text-center py-4">
-                  Актуальних записів немає — обидві машини вільні
+                  Актуальних записів немає — усі машини вільні
                 </p>
               ) : (
                 <div className="space-y-2">
                   {unifiedActiveSchedule.map((b) => {
                     const isMine = b.employee_id === currentUser.id;
-                    const isWasher = b.resource === 'washer';
+                    const meta = getMachineMeta(b.resource);
+                    const MachineIcon = meta.Icon;
                     const personAvatar = b.employee?.photo_url;
 
                     return (
                       <div
                         key={b.id}
-                        className={`p-3 rounded-xl border border-l-4 flex items-center justify-between gap-2 ${
-                          isWasher
-                            ? isMine
-                              ? 'bg-[#EFB548]/25 border-[#EA5C0B]/40 border-l-[#EA5C0B]'
-                              : 'bg-[#EA5C0B]/5 border-[#D2E2F3] border-l-[#EA5C0B]'
-                            : isMine
-                            ? 'bg-[#3764B0]/15 border-[#3764B0]/40 border-l-[#3764B0]'
-                            : 'bg-[#3764B0]/5 border-[#D2E2F3] border-l-[#3764B0]'
+                        className={`p-3 rounded-xl border border-[#D2E2F3] border-l-4 flex items-center justify-between gap-2 ${
+                          isMine ? meta.rowMineTint : meta.rowTint
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1385,19 +1588,9 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-1">
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${
-                                  isWasher ? 'bg-[#EA5C0B]' : 'bg-[#3764B0]'
-                                }`}
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${meta.badgeBg}`}
                               >
-                                {isWasher ? (
-                                  <>
-                                    <WashingMachine className="w-3 h-3" /> Пралка
-                                  </>
-                                ) : (
-                                  <>
-                                    <Wind className="w-3 h-3" /> Сушка
-                                  </>
-                                )}
+                                <MachineIcon className="w-3 h-3" /> {meta.shortTitle}
                               </span>
                               <span className="px-1.5 py-0.5 bg-white border border-[#D2E2F3] rounded-md text-[10px] font-bold text-[#31313D]">
                                 {formatTime(b.start_time)}–{formatTime(b.end_time)}
@@ -1445,7 +1638,7 @@ export default function App() {
             </div>
           </section>
         ) : (
-          /* БЛОК 2Б: ІСТОРІЯ (ТЕХНІКА + КОМПАКТНИЙ ЛІДЕР ТИЖНЯ + КЛЮЧ) */
+          /* БЛОК 2Б: ІСТОРІЯ */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
             <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
               <button
@@ -1457,7 +1650,7 @@ export default function App() {
                 }`}
               >
                 <WashingMachine className="w-3.5 h-3.5 text-[#EA5C0B]" />
-                Пралка та Сушка
+                Пралки та Сушка
               </button>
               <button
                 onClick={() => setHistoryFilter('key')}
@@ -1502,17 +1695,14 @@ export default function App() {
                   </p>
                 ) : (
                   completedBookingsHistory.map((b) => {
-                    const isWasher = b.resource === 'washer';
+                    const meta = getMachineMeta(b.resource);
+                    const MachineIcon = meta.Icon;
                     const personAvatar = b.employee?.photo_url;
 
                     return (
                       <div
                         key={b.id}
-                        className={`p-3 rounded-xl border border-[#E3ECF5] border-l-4 flex items-center justify-between gap-2 ${
-                          isWasher
-                            ? 'bg-[#EA5C0B]/5 border-l-[#EA5C0B]'
-                            : 'bg-[#3764B0]/5 border-l-[#3764B0]'
-                        }`}
+                        className={`p-3 rounded-xl border border-[#E3ECF5] border-l-4 flex items-center justify-between gap-2 ${meta.rowTint}`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {personAvatar ? (
@@ -1530,19 +1720,9 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-1">
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${
-                                  isWasher ? 'bg-[#EA5C0B]' : 'bg-[#3764B0]'
-                                }`}
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${meta.badgeBg}`}
                               >
-                                {isWasher ? (
-                                  <>
-                                    <WashingMachine className="w-3 h-3" /> Пралка
-                                  </>
-                                ) : (
-                                  <>
-                                    <Wind className="w-3 h-3" /> Сушка
-                                  </>
-                                )}
+                                <MachineIcon className="w-3 h-3" /> {meta.shortTitle}
                               </span>
                               <span className="text-[11px] font-bold text-[#31313D]">
                                 {formatDateShort(b.start_time)}, {formatTime(b.start_time)}–{formatTime(b.end_time)}
