@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
-  LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft, Trophy, Clock
+  LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft,
+  Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -485,6 +486,13 @@ export default function App() {
 
   const [mainView, setMainView] = useState('queue');
   const [historyFilter, setHistoryFilter] = useState('machines');
+  const [showLocationHint, setShowLocationHint] = useState(false);
+
+  // Модалка налаштувань
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsRoomDigits, setSettingsRoomDigits] = useState('');
+  const [settingsNotifications, setSettingsNotifications] = useState(true);
+  const [settingsMsg, setSettingsMsg] = useState(null);
 
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
@@ -497,6 +505,7 @@ export default function App() {
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestRoomDigits, setGuestRoomDigits] = useState('');
+  const [isManualEmployeeReg, setIsManualEmployeeReg] = useState(false);
 
   const [activeTab, setActiveTab] = useState('washer');
   const [selectedDay, setSelectedDay] = useState('today');
@@ -616,6 +625,63 @@ export default function App() {
     if (data) setBookings(data);
   };
 
+  const openSettings = () => {
+    if (!currentUser) return;
+    setSettingsRoomDigits(extractRoomDigits(currentUser.room_number));
+    setSettingsNotifications(currentUser.notifications_enabled !== false);
+    setSettingsMsg(null);
+    setShowSettings(true);
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    if (!currentUser || busyAction) return;
+    setSettingsMsg(null);
+
+    const formattedRoom = formatRoomStandard(settingsRoomDigits);
+    if (!formattedRoom) {
+      setSettingsMsg({ type: 'error', text: 'Введи 3 цифри кімнати після 4-.' });
+      return;
+    }
+
+    setBusyAction(true);
+    const { data, error } = await supabase
+      .from('employees')
+      .update({
+        room_number: formattedRoom,
+        notifications_enabled: settingsNotifications,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', currentUser.id)
+      .select()
+      .single();
+    setBusyAction(false);
+
+    if (error) {
+      setSettingsMsg({ type: 'error', text: 'Помилка: ' + error.message });
+      return;
+    }
+
+    setCurrentUser(data);
+    setSettingsMsg({ type: 'success', text: 'Збережено!' });
+    fetchEmployees();
+    setTimeout(() => {
+      setShowSettings(false);
+      setSettingsMsg(null);
+    }, 650);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('ee_employee_id');
+    setShowSettings(false);
+    setCurrentUser(null);
+    setMatchedEmployee(null);
+    setAuthStep('phone');
+    setAuthError('');
+    setEnteredPhone('');
+    setManualPhone('');
+  };
+
   const processPhoneNumber = (rawPhone) => {
     setAuthError('');
     const norm = normalizePhone(rawPhone);
@@ -711,6 +777,7 @@ export default function App() {
         tg_id: tgUser?.id || null,
         username: tgUser?.username || null,
         photo_url: tgUser?.photo_url || null,
+        notifications_enabled: true,
       })
       .select()
       .single();
@@ -856,6 +923,21 @@ export default function App() {
   const handleCancelBooking = async (id) => {
     await supabase.from('bookings').delete().eq('id', id);
     fetchBookings();
+  };
+
+  const handleFinishEarly = async (bookingId) => {
+    if (busyAction) return;
+    setBusyAction(true);
+    await supabase
+      .from('bookings')
+      .update({
+        end_time: new Date().toISOString(),
+        notified_end: true,
+      })
+      .eq('id', bookingId);
+    await fetchBookings();
+    setBookingMsg({ type: 'success', text: 'Машинку звільнено достроково!' });
+    setBusyAction(false);
   };
 
   const activeBookingsByMachine = useMemo(() => {
@@ -1025,6 +1107,7 @@ export default function App() {
                 <button
                   onClick={() => {
                     setAuthError('');
+                    setIsManualEmployeeReg(false);
                     setGuestPhone(enteredPhone || manualPhone);
                     setAuthStep('guest_register');
                   }}
@@ -1067,7 +1150,7 @@ export default function App() {
                     className="w-full pl-9 pr-3 py-2 border border-[#D2E2F3] rounded-xl text-xs focus:outline-none focus:border-[#EA5C0B]"
                   />
                 </div>
-                <div className="max-h-60 overflow-y-auto divide-y divide-[#E3ECF5] border border-[#D2E2F3] rounded-xl">
+                <div className="max-h-52 overflow-y-auto divide-y divide-[#E3ECF5] border border-[#D2E2F3] rounded-xl">
                   {unregisteredEmployees.length === 0 ? (
                     <div className="p-4 text-center text-xs text-[#9299A2]">
                       Незареєстрованих співробітників за цим запитом не знайдено
@@ -1088,6 +1171,22 @@ export default function App() {
                     ))
                   )}
                 </div>
+
+                {/* Кнопка для нових працівників, яких ще не встигли додати в таблицю */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setIsManualEmployeeReg(true);
+                    setGuestName(searchQuery.trim());
+                    setGuestPhone(enteredPhone || manualPhone);
+                    setAuthStep('guest_register');
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#EA5C0B]/60 bg-[#EA5C0B]/5 hover:bg-[#EA5C0B]/15 text-[#EA5C0B] text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Не знайшов себе у списку? Зареєструватись вручну
+                </button>
               </div>
             )}
 
@@ -1097,14 +1196,16 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setAuthError('');
-                    setAuthStep('choose_role');
+                    setAuthStep(isManualEmployeeReg ? 'select_employee' : 'choose_role');
                   }}
                   className="inline-flex items-center gap-1 text-[11px] text-[#3D4552] hover:text-[#EA5C0B]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Назад
                 </button>
 
-                <p className="text-xs font-bold text-[#31313D]">Реєстрація</p>
+                <p className="text-xs font-bold text-[#31313D]">
+                  {isManualEmployeeReg ? 'Ручна реєстрація працівника EE' : 'Реєстрація'}
+                </p>
 
                 <div>
                   <label className="block text-[11px] font-bold text-[#31313D] mb-1">
@@ -1213,13 +1314,16 @@ export default function App() {
   const holder = keyStatus?.holder;
   const selectedMachineMeta = getMachineMeta(activeTab);
   const selectedMachineCurrentBooking = activeBookingsByMachine[activeTab];
+  const isSelectedMachineMine =
+    selectedMachineCurrentBooking &&
+    selectedMachineCurrentBooking.employee_id === currentUser.id;
 
   return (
     <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
       <SnowfallOverlay />
 
       {/* Зимова шапка */}
-      <header className="text-white sticky top-0 z-10 relative overflow-hidden">
+      <header className="text-white sticky top-0 z-20 relative overflow-hidden">
         <WinterSkyBackdrop />
 
         <div
@@ -1251,48 +1355,65 @@ export default function App() {
             </div>
           </div>
 
-          <div className="text-right shrink-0 pl-2.5 border-l border-white/25">
-            <div className="text-[10px] font-bold tracking-wide text-[#FFE082] uppercase leading-tight flex items-center justify-end gap-1 drop-shadow-xs">
-              <span>ARDEN PALACE</span>
-              <span>🎄</span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="text-right pl-2.5 border-l border-white/25">
+              <div className="text-[10px] font-bold tracking-wide text-[#FFE082] uppercase leading-tight flex items-center justify-end gap-1 drop-shadow-xs">
+                <span>ARDEN PALACE</span>
+                <span>🎄</span>
+              </div>
+              <div className="text-[9px] text-[#D5E6F7] leading-tight">
+                Medical Resort &amp; SPA
+              </div>
             </div>
-            <div className="text-[9px] text-[#D5E6F7] leading-tight">
-              Medical Resort &amp; SPA
-            </div>
+
+            {/* Кнопка налаштувань ⚙️ */}
+            <button
+              type="button"
+              onClick={openSettings}
+              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center text-white transition"
+              title="Налаштування"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
 
       <main className="px-4 -mt-2 space-y-4 flex-1 relative z-10">
-        {/* БЛОК 1: СТАТУС КЛЮЧА */}
-        <section className="bg-white rounded-2xl border border-[#D2E2F3] border-t-2 border-t-white p-4 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <Key className="w-5 h-5 text-[#EA5C0B]" />
-              <h2 className="font-bold text-sm text-[#31313D]">Ключ від побутової</h2>
+        {/* БЛОК 1: ЗБАЛАНСОВАНИЙ КОМПАКТНИЙ СТАТУС КЛЮЧА */}
+        <section className="bg-white rounded-2xl border border-[#D2E2F3] p-3.5 shadow-xs space-y-2.5">
+          {/* Рядок 1: Симетричний заголовок + бейджик */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Key className="w-4 h-4 text-[#EA5C0B] shrink-0" />
+              <h2 className="font-bold text-[13px] text-[#31313D] truncate">
+                Ключ від побутової
+              </h2>
             </div>
             <span
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+              className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
                 keyStatus?.is_taken
                   ? 'bg-[#EA5C0B]/15 text-[#EA5C0B]'
                   : 'bg-[#CBDCD7]/60 text-[#063025]'
               }`}
             >
-              {keyStatus?.is_taken ? 'На руках' : 'У дверях'}
+              {!keyStatus?.is_taken
+                ? 'У дверях'
+                : isKeyMine
+                ? 'У тебе'
+                : 'На руках'}
             </span>
           </div>
 
+          {/* Рядок 2: Основна дія на всю ширину */}
           {!keyStatus?.is_taken ? (
-            <div className="space-y-3">
-              <p className="text-xs text-[#3D4552]">
-                Ключ зараз має бути в дверях побутової кімнати. Якщо забираєш його з собою — відміть у додатку.
-              </p>
+            <div className="space-y-2">
               <button
                 onClick={handleTakeKey}
                 disabled={busyAction}
-                className="w-full py-3 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
               >
-                <Key className="w-4 h-4" />
+                <Key className="w-3.5 h-3.5" />
                 Я взяв(ла) ключ
               </button>
               <div className="text-center">
@@ -1300,38 +1421,47 @@ export default function App() {
                   href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(
                     'Хто зараз з ключем від побутової кімнати? У дверях його немає 🙏'
                   )}`}
-                  className="text-[11px] text-[#3764B0] hover:underline"
+                  className="text-[10.5px] text-[#3764B0] hover:underline"
                 >
                   Ключа немає в дверях? Написати в групу
                 </a>
               </div>
             </div>
+          ) : isKeyMine ? (
+            <button
+              onClick={handleReturnKey}
+              disabled={busyAction}
+              className="w-full py-2.5 bg-[#1B3358] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
+              Залишив(ла) ключ у дверях
+            </button>
           ) : (
-            <div className="space-y-3">
-              <div className="p-3 bg-[#E8F1FA]/75 border border-[#D2E2F3] rounded-xl flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
+            <div className="space-y-2">
+              <div className="px-3 py-2 bg-[#E8F1FA]/75 border border-[#D2E2F3] rounded-xl flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   {holder?.photo_url ? (
                     <img
                       src={holder.photo_url}
                       alt=""
-                      className="w-10 h-10 rounded-full object-cover border border-[#EA5C0B]/40 shrink-0"
+                      className="w-8 h-8 rounded-full object-cover border border-[#EA5C0B]/40 shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-[#EA5C0B]/20 text-[#EA5C0B] font-bold flex items-center justify-center text-xs shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-[#EA5C0B]/20 text-[#EA5C0B] font-bold flex items-center justify-center text-[11px] shrink-0">
                       {holder?.full_name?.slice(0, 2)}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="font-bold text-xs text-[#31313D] truncate">
+                    <div className="font-bold text-xs text-[#31313D] leading-tight truncate">
                       {holder?.full_name}
                     </div>
-                    <div className="text-[11px] text-[#3D4552] mt-0.5">
-                      Кімната №{holder?.room_number} • {timeAgo(keyStatus.taken_at)}
+                    <div className="text-[10.5px] text-[#3D4552] leading-tight mt-0.5 truncate">
+                      кімн. №{holder?.room_number} • {timeAgo(keyStatus.taken_at)}
                     </div>
                   </div>
                 </div>
 
-                {!isKeyMine && (holder?.username || holder?.tg_id) && (
+                {(holder?.username || holder?.tg_id) && (
                   <a
                     href={
                       holder.username
@@ -1340,32 +1470,21 @@ export default function App() {
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="p-2.5 bg-[#3764B0] text-white rounded-xl hover:bg-[#1B3358] transition shrink-0"
+                    className="p-2 bg-[#3764B0] text-white rounded-lg hover:bg-[#1B3358] transition shrink-0"
                     title="Написати в Telegram"
                   >
-                    <MessageCircle className="w-4 h-4" />
+                    <MessageCircle className="w-3.5 h-3.5" />
                   </a>
                 )}
               </div>
 
-              {isKeyMine ? (
-                <button
-                  onClick={handleReturnKey}
-                  disabled={busyAction}
-                  className="w-full py-3 bg-[#1B3358] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-                  Залишив(ла) ключ у дверях
-                </button>
-              ) : (
-                <button
-                  onClick={handleTakeKey}
-                  disabled={busyAction}
-                  className="w-full py-2.5 bg-[#EFB548]/35 hover:bg-[#EFB548]/60 text-[#31313D] border border-[#EA5C0B]/40 text-xs font-bold rounded-xl transition"
-                >
-                  Ключ вже у мене (перехопити)
-                </button>
-              )}
+              <button
+                onClick={handleTakeKey}
+                disabled={busyAction}
+                className="w-full py-2 bg-[#EFB548]/35 hover:bg-[#EFB548]/60 text-[#31313D] border border-[#EA5C0B]/40 text-xs font-bold rounded-xl transition"
+              >
+                Ключ вже у мене (перехопити)
+              </button>
             </div>
           )}
         </section>
@@ -1400,12 +1519,38 @@ export default function App() {
           /* БЛОК 2А: СХЕМА КІМНАТИ (3 РЕАЛЬНІ МАШИНКИ ЗЛІВА НАПРАВО) + БРОНЬ + ЄДИНИЙ РОЗКЛАД */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-[11px] font-bold text-[#3D4552]">
-                  Обери техніку (як стоїть у кімнаті):
+                  Обери техніку (зліва → направо):
                 </span>
-                <span className="text-[10px] text-[#9299A2]">зліва → направо</span>
+                <button
+                  type="button"
+                  onClick={() => setShowLocationHint((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition shrink-0 ${
+                    showLocationHint
+                      ? 'bg-[#1B3358] text-white border-[#1B3358]'
+                      : 'bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0]'
+                  }`}
+                >
+                  <MapPin className="w-3 h-3" />
+                  Як знайти
+                </button>
               </div>
+
+              {showLocationHint && (
+                <div className="mb-2.5 px-3 py-2 rounded-xl bg-[#E8F1FA] border border-[#D2E2F3] flex items-center justify-between gap-2 text-[11px] text-[#1B3358]">
+                  <span>
+                    <strong>4 корпус, 4 поверх</strong> — від ліфтів у кінець коридору, перші двері праворуч.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLocationHint(false)}
+                    className="p-0.5 text-[#3D4552] hover:text-[#1B3358] shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* 3 реалістичні машинки з панелями керування та круглими люками */}
               <div className="grid grid-cols-3 gap-2">
@@ -1424,25 +1569,39 @@ export default function App() {
               </div>
             </div>
 
-            {/* Детальний статус обраної машинки зараз (фіксована висота, щоб не скакав екран) */}
+           {/* Детальний статус обраної машинки зараз + кнопка "Звільнити", якщо слот твій */}
             <div
-              className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center ${
+              className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center justify-between gap-2 ${
                 selectedMachineCurrentBooking
                   ? 'bg-[#EFB548]/30 border-[#EA5C0B]/50 text-[#31313D]'
                   : 'bg-[#CBDCD7]/50 border-[#508B7C] text-[#063025]'
               }`}
             >
               {selectedMachineCurrentBooking ? (
-                <div className="min-w-0">
-                  <div className="font-bold leading-snug truncate">
-                    {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зайнята до{' '}
-                    {formatTime(selectedMachineCurrentBooking.end_time)}
+                <>
+                  <div className="min-w-0">
+                    <div className="font-bold leading-snug">
+                      {selectedMachineMeta.shortTitle} • до{' '}
+                      {formatTime(selectedMachineCurrentBooking.end_time)}
+                    </div>
+                    <div className="text-[11px] text-[#3D4552] mt-0.5 leading-snug truncate">
+                      {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
+                      {selectedMachineCurrentBooking.employee?.room_number})
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#3D4552] mt-0.5 leading-snug truncate">
-                    {selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
-                    {selectedMachineCurrentBooking.employee?.room_number})
-                  </div>
-                </div>
+
+                  {isSelectedMachineMine && (
+                    <button
+                      type="button"
+                      onClick={() => handleFinishEarly(selectedMachineCurrentBooking.id)}
+                      disabled={busyAction}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#019F6A] hover:bg-[#063025] text-white text-[10px] font-bold shrink-0 inline-flex items-center gap-1 transition shadow-xs"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      Звільнити
+                    </button>
+                  )}
+                </>
               ) : (
                 <div className="min-w-0">
                   <div className="font-bold flex items-center gap-1.5 leading-snug">
@@ -1561,6 +1720,9 @@ export default function App() {
                 <div className="space-y-2">
                   {unifiedActiveSchedule.map((b) => {
                     const isMine = b.employee_id === currentUser.id;
+                    const isRunningNow =
+                      new Date(b.start_time).getTime() <= nowTick &&
+                      new Date(b.end_time).getTime() > nowTick;
                     const meta = getMachineMeta(b.resource);
                     const MachineIcon = meta.Icon;
                     const personAvatar = b.employee?.photo_url;
@@ -1607,13 +1769,26 @@ export default function App() {
                         </div>
 
                         {isMine ? (
-                          <button
-                            onClick={() => handleCancelBooking(b.id)}
-                            className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
-                            title="Скасувати бронь"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          isRunningNow ? (
+                            <button
+                              type="button"
+                              onClick={() => handleFinishEarly(b.id)}
+                              disabled={busyAction}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#019F6A] hover:bg-[#063025] text-white text-[10px] font-bold shrink-0 inline-flex items-center gap-1 transition"
+                              title="Звільнити машинку достроково"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              Звільнити
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleCancelBooking(b.id)}
+                              className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
+                              title="Скасувати бронь"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )
                         ) : (
                           (b.employee?.username || b.employee?.tg_id) && (
                             <a
@@ -1813,6 +1988,109 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {/* МОДАЛКА НАЛАШТУВАНЬ ⚙️ */}
+      {showSettings && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowSettings(false)}
+        >
+          <div
+            className="w-full max-w-xs bg-white rounded-2xl border border-[#D2E2F3] shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Settings className="w-4 h-4" />
+                Налаштування
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                className="p-1 rounded-lg hover:bg-white/15 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSettings} className="p-4 space-y-4">
+              {/* Зміна номера кімнати */}
+              <div>
+                <label className="block text-xs font-bold text-[#31313D] mb-1.5">
+                  Номер твоєї кімнати (3 цифри після 4-):
+                </label>
+                <RoomNumberInput
+                  valueDigits={settingsRoomDigits}
+                  onChangeDigits={setSettingsRoomDigits}
+                />
+              </div>
+
+              {/* Перемикач сповіщень у Telegram */}
+              <button
+                type="button"
+                onClick={() => setSettingsNotifications((prev) => !prev)}
+                className={`w-full p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
+                  settingsNotifications
+                    ? 'bg-[#CBDCD7]/35 border-[#508B7C] text-[#063025]'
+                    : 'bg-[#F1F5F9] border-[#D2E2F3] text-[#3D4552]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  {settingsNotifications ? (
+                    <Bell className="w-4 h-4 text-[#019F6A] shrink-0" />
+                  ) : (
+                    <BellOff className="w-4 h-4 text-[#9299A2] shrink-0" />
+                  )}
+                  <div>
+                    <div className="text-xs font-bold">Сповіщення в Telegram</div>
+                    <div className="text-[10px] opacity-80">
+                      Нагадування за 15 хв до старту і кінця
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`w-9 h-5 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                    settingsNotifications ? 'bg-[#019F6A] justify-end' : 'bg-[#CBD5E1] justify-start'
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                </span>
+              </button>
+
+              {settingsMsg && (
+                <div
+                  className={`p-2 rounded-lg text-xs text-center font-bold ${
+                    settingsMsg.type === 'error'
+                      ? 'bg-[#D00000]/10 text-[#D00000]'
+                      : 'bg-[#CBDCD7]/60 text-[#063025]'
+                  }`}
+                >
+                  {settingsMsg.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="w-full py-2.5 bg-[#EA5C0B] hover:bg-[#1B3358] text-white text-xs font-bold rounded-xl transition"
+              >
+                {busyAction ? 'Збереження...' : 'Зберегти зміни'}
+              </button>
+
+              <div className="pt-2 border-t border-[#E3ECF5]">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full py-2 rounded-xl border border-[#D00000]/30 bg-[#D00000]/5 hover:bg-[#D00000]/10 text-[#D00000] text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Вийти / Змінити акаунт
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ФУТЕР */}
       <footer className="px-4 pt-2 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
