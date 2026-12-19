@@ -1720,9 +1720,6 @@ export default function App() {
                 <div className="space-y-2">
                   {unifiedActiveSchedule.map((b) => {
                     const isMine = b.employee_id === currentUser.id;
-                    const isRunningNow =
-                      new Date(b.start_time).getTime() <= nowTick &&
-                      new Date(b.end_time).getTime() > nowTick;
                     const meta = getMachineMeta(b.resource);
                     const MachineIcon = meta.Icon;
                     const personAvatar = b.employee?.photo_url;
@@ -1769,26 +1766,13 @@ export default function App() {
                         </div>
 
                         {isMine ? (
-                          isRunningNow ? (
-                            <button
-                              type="button"
-                              onClick={() => handleFinishEarly(b.id)}
-                              disabled={busyAction}
-                              className="px-2.5 py-1.5 rounded-lg bg-[#019F6A] hover:bg-[#063025] text-white text-[10px] font-bold shrink-0 inline-flex items-center gap-1 transition"
-                              title="Звільнити машинку достроково"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              Звільнити
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleCancelBooking(b.id)}
-                              className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
-                              title="Скасувати бронь"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )
+                          <button
+                            onClick={() => handleCancelBooking(b.id)}
+                            className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
+                            title="Видалити запис"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         ) : (
                           (b.employee?.username || b.employee?.tg_id) && (
                             <a
