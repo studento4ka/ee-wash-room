@@ -1272,7 +1272,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-bold text-[#31313D] mb-1">
-                    Вкажи номер твоєї кімнати (3 цифри після 4-):
+                    Вкажи номер твоєї кімнати:
                   </label>
                   <RoomNumberInput
                     valueDigits={roomDigits}
