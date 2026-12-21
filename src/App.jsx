@@ -363,6 +363,10 @@ function WinterLoader() {
       <p className="text-xs text-[#3D4552] mt-1.5 max-w-[240px] leading-relaxed">
         {joke}
       </p>
+
+      <div className="absolute bottom-6 left-0 right-0 text-center text-[10px] tracking-wide text-[#3D4552]/60 font-medium">
+        Created by <span className="font-semibold text-[#1B3358]/75">Heorhii SAVIUK</span>
+      </div>
     </div>
   );
 }
@@ -1326,12 +1330,22 @@ export default function App() {
       <header className="text-white sticky top-0 z-20 relative overflow-hidden">
         <WinterSkyBackdrop />
 
+        {/* Величний напис по центру під місяцем */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 w-full text-center"
+        >
+          <span className="text-[11px] font-bold uppercase tracking-[0.3em] bg-gradient-to-b from-white via-[#E0EEFF] to-[#8CC5FF]/80 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(140,197,255,0.55)]">
+            Elementum Energy
+          </span>
+        </div>
+
         <div
           style={{
             paddingTop:
               'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 18px)',
           }}
-          className="relative z-10 px-4 pb-10 flex items-center justify-between gap-2"
+          className="relative z-10 px-4 pb-12 flex items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {currentUser.photo_url ? (
@@ -2077,21 +2091,23 @@ export default function App() {
       )}
 
       {/* ФУТЕР */}
-      <footer className="px-4 pt-2 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
+      <footer className="px-4 pt-3 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
         <div className="flex items-center gap-2">
           <img
             src="/logo.png"
             alt="Elementum Energy"
-            className="w-5 h-5 rounded-md object-cover"
+            className="w-5 h-5 rounded-md object-cover shrink-0"
           />
-          <span className="font-medium text-[#3D4552]">Elementum Energy</span>
+          <span className="text-[10.5px] tracking-wide">
+            Created by <span className="font-semibold text-[#3D4552]">Heorhii SAVIUK</span>
+          </span>
         </div>
 
         <a
           href="https://t.me/y_uurih"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-[#3764B0] hover:text-[#EA5C0B] font-medium transition"
+          className="inline-flex items-center gap-1.5 text-[#3764B0] hover:text-[#EA5C0B] font-medium transition shrink-0"
         >
           <LifeBuoy className="w-3.5 h-3.5" />
           Підтримка
