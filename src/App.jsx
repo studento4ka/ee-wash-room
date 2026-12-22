@@ -1402,7 +1402,7 @@ export default function App() {
             <div className="flex items-center gap-2 min-w-0">
               <Key className="w-4 h-4 text-[#EA5C0B] shrink-0" />
               <h2 className="font-bold text-[13px] text-[#31313D] truncate">
-                Ключ від побутової
+                Ключ
               </h2>
             </div>
 
