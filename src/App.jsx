@@ -3,7 +3,7 @@ import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
   LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft,
-  Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut
+  Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut, Image as ImageIcon
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -15,14 +15,22 @@ const normalizePhone = (raw) => {
   return digits;
 };
 
+// Залишає до 4 цифр (для маски X-XXX)
 const extractRoomDigits = (room) => {
   if (!room) return '';
-  return String(room).replace(/^4-/, '').replace(/\D/g, '').slice(0, 3);
+  return String(room).replace(/\D/g, '').slice(0, 4);
 };
 
+// Форматує 4 цифри у вигляд X-XXX
 const formatRoomStandard = (digits) => {
-  const clean = String(digits || '').replace(/\D/g, '').slice(0, 3);
-  return clean.length === 3 ? `4-${clean}` : '';
+  const clean = String(digits || '').replace(/\D/g, '').slice(0, 4);
+  return clean.length === 4 ? `${clean[0]}-${clean.slice(1)}` : '';
+};
+
+const formatRoomDisplay = (digits) => {
+  const clean = String(digits || '').replace(/\D/g, '').slice(0, 4);
+  if (clean.length <= 1) return clean;
+  return `${clean[0]}-${clean.slice(1)}`;
 };
 
 const formatTime = (iso) => {
@@ -70,6 +78,18 @@ const DURATION_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
   else label = `${h} год ${m} хв`;
   return { minutes, label };
 });
+
+// Медіа-підказки
+const KEY_PHOTOS = [
+  {
+    src: '/key-corridor.png',
+    caption: '1. По коридору праворуч — біла батарея',
+  },
+  {
+    src: '/key-closeup.jpeg',
+    caption: '2. Ключ захований за батареєю',
+  },
+];
 
 // Конфігурація техніки у фізичному порядку зліва направо
 const MACHINES = [
@@ -129,7 +149,7 @@ const SNOWFLAKES = Array.from({ length: 26 }, (_, i) => ({
 const LOADING_JOKES = [
   'Підкидаємо дров у сушку... 🔥',
   'Перевіряємо, чи не зникла друга шкарпетка... 🧦',
-  'Шукаємо ключ у кишенях пуховика... 🔑',
+  'Шукаємо ключ за батареєю... 🔑',
   'Запускаємо хуртовину в барабані... ❄️',
   'Сортуємо червоні шкарпетки від білих светрів... 🎄',
 ];
@@ -199,15 +219,12 @@ function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
           : 'bg-white border-[#D2E2F3] hover:border-[#9299A2]'
       }`}
     >
-      {/* 1. ВЕРХНЯ ПАНЕЛЬ BOSCH SERIE 4 (3 зони: лоток | шайба з червоною рискою | чорний LED-дисплей) */}
       <div className="w-full pb-1.5 mb-1 border-b border-[#CBD5E1] grid grid-cols-3 items-center gap-1">
-        {/* Зліва: лоток зі сріблястою планкою (у сушки — кришка резервуара) */}
         <div className="h-3.5 rounded-[3px] bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col justify-center overflow-hidden">
           <div className="w-full h-1 bg-gradient-to-r from-[#CBD5E1] via-[#94A3B8] to-[#CBD5E1]" />
           {!isDryer && <div className="w-3 h-0.5 bg-[#94A3B8] mx-auto mt-0.5 rounded-full" />}
         </div>
 
-        {/* Центр: чорна шайба у хромованому обідку з червоною рискою */}
         <div className="mx-auto w-4 h-4 rounded-full bg-gradient-to-b from-[#E2E8F0] to-[#94A3B8] p-[2px] flex items-center justify-center shadow-2xs">
           <div className="w-full h-full rounded-full bg-[#1E293B] relative flex items-start justify-center">
             <span
@@ -219,7 +236,6 @@ function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
           </div>
         </div>
 
-        {/* Справа: чорний LED-дисплей Bosch */}
         <div className="h-3.5 rounded-[3px] bg-[#0F172A] border border-[#334155] flex items-center justify-center px-0.5 shadow-inner">
           <span
             className={`font-mono text-[7px] font-bold tracking-tighter leading-none ${
@@ -231,7 +247,6 @@ function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
         </div>
       </div>
 
-      {/* 2. ПОЗИЦІЯ ТА НАЗВА */}
       <div className="w-full text-center mb-1">
         <span
           style={
@@ -250,21 +265,16 @@ function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
         </div>
       </div>
 
-      {/* 3. МАСИВНИЙ ДВОКОЛІРНИЙ ЛЮК BOSCH (сріблястий обідок + широка чорна рама) */}
       <div className="mx-auto my-0.5 relative">
-        {/* Зовнішнє сріблясте кільце */}
         <div
           style={{
             borderColor: isSelected ? machine.accentHex : '#94A3B8',
           }}
           className="w-15 h-15 rounded-full bg-gradient-to-b from-[#F1F5F9] via-[#CBD5E1] to-[#94A3B8] border-2 p-[3px] shadow-sm flex items-center justify-center relative"
         >
-          {/* Широка глянцева чорна внутрішня рама */}
           <div className="w-full h-full rounded-full bg-gradient-to-br from-[#334155] via-[#0F172A] to-[#020617] p-[4px] flex items-center justify-center relative">
-            {/* Прихована ручка люка справа */}
             <span className="w-1 h-4 rounded-full bg-[#475569]/80 absolute right-0.5" />
 
-            {/* Скло та металевий барабан */}
             <div
               className={`w-full h-full rounded-full overflow-hidden relative flex items-center justify-center border border-white/15 ${
                 isBusy
@@ -299,23 +309,19 @@ function RealisticApplianceCard({ machine, isSelected, activeSlot, onSelect }) {
                   )}
                 </div>
               ) : (
-                /* Перфорація металевого барабана всередині */
                 <div className="w-6 h-6 rounded-full border border-dashed border-white/45 flex items-center justify-center">
                   <div className="w-2.5 h-2.5 rounded-full bg-[#475569]/40 border border-white/30" />
                 </div>
               )}
 
-              {/* Скляний блік Bosch */}
               <div className="absolute -top-1 -left-1 w-6 h-3 rounded-full bg-white/45 -rotate-35 pointer-events-none" />
             </div>
           </div>
         </div>
 
-        {/* Круглий сервісний лючок фільтра справа внизу (як у Bosch) */}
         <span className="w-2.5 h-2.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] absolute -bottom-1 -right-2.5" />
       </div>
 
-      {/* 4. НИЖНІЙ ПЛІНТУС: СТАТУС + ЧАС */}
       <div className="mt-1.5 pt-1 border-t border-[#E2E8F0] w-full min-h-[26px] flex flex-col items-center justify-center text-center">
         {isBusy ? (
           <>
@@ -452,27 +458,22 @@ function WinterSkyBackdrop({ compact = false }) {
   );
 }
 
+/* Універсальне поле введення кімнати з маскою X-XXX */
 function RoomNumberInput({ valueDigits, onChangeDigits }) {
   return (
-    <div className="flex items-center border border-[#D2E2F3] focus-within:border-[#EA5C0B] rounded-xl overflow-hidden bg-white">
-      <span className="px-3 py-2.5 bg-[#E3ECF5] text-[#31313D] font-bold text-xs select-none border-r border-[#D2E2F3]">
-        4-
-      </span>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]{3}"
-        maxLength={3}
-        required
-        placeholder="204"
-        value={valueDigits}
-        onChange={(e) => {
-          const onlyThreeDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
-          onChangeDigits(onlyThreeDigits);
-        }}
-        className="w-full px-3 py-2.5 text-xs font-bold text-[#31313D] tracking-wider focus:outline-none"
-      />
-    </div>
+    <input
+      type="text"
+      inputMode="numeric"
+      required
+      maxLength={5}
+      placeholder="4-516"
+      value={formatRoomDisplay(valueDigits)}
+      onChange={(e) => {
+        const onlyDigits = e.target.value.replace(/\D/g, '').slice(0, 4);
+        onChangeDigits(onlyDigits);
+      }}
+      className="w-full px-3 py-2.5 border border-[#D2E2F3] focus:border-[#EA5C0B] rounded-xl bg-white text-xs font-bold text-[#31313D] tracking-wider focus:outline-none"
+    />
   );
 }
 
@@ -490,7 +491,11 @@ export default function App() {
 
   const [mainView, setMainView] = useState('queue');
   const [historyFilter, setHistoryFilter] = useState('machines');
-  const [showLocationHint, setShowLocationHint] = useState(false);
+
+  // Модалки для фото ключа та схеми побутової кімнати
+  const [showKeyGuide, setShowKeyGuide] = useState(false);
+  const [keyPhotoIndex, setKeyPhotoIndex] = useState(0);
+  const [showRoomMap, setShowRoomMap] = useState(false);
 
   // Модалка налаштувань
   const [showSettings, setShowSettings] = useState(false);
@@ -644,7 +649,7 @@ export default function App() {
 
     const formattedRoom = formatRoomStandard(settingsRoomDigits);
     if (!formattedRoom) {
-      setSettingsMsg({ type: 'error', text: 'Введи 3 цифри кімнати після 4-.' });
+      setSettingsMsg({ type: 'error', text: 'Введи номер у форматі X-XXX (наприклад: 4-516).' });
       return;
     }
 
@@ -726,7 +731,7 @@ export default function App() {
     setAuthError('');
     const formattedRoom = formatRoomStandard(roomDigits);
     if (!formattedRoom || !matchedEmployee) {
-      setAuthError('Введи 3 цифри номера кімнати після 4- (наприклад: 204).');
+      setAuthError('Введи номер кімнати у форматі X-XXX (наприклад: 4-516).');
       return;
     }
     setBusyAction(true);
@@ -767,7 +772,7 @@ export default function App() {
     const formattedRoom = formatRoomStandard(guestRoomDigits);
 
     if (!guestName.trim() || normPhone.length < 10 || !formattedRoom) {
-      setAuthError("Вкажи ім'я, коректний номер телефону та 3 цифри кімнати після 4-.");
+      setAuthError("Вкажи ім'я, коректний номер телефону та кімнату у форматі X-XXX.");
       return;
     }
 
@@ -1176,7 +1181,6 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Кнопка для нових працівників, яких ще не встигли додати в таблицю */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1241,7 +1245,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-[#31313D] mb-1">
-                      Номер кімнати (3 цифри)
+                      Кімната (X-XXX)
                     </label>
                     <RoomNumberInput
                       valueDigits={guestRoomDigits}
@@ -1272,7 +1276,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-bold text-[#31313D] mb-1">
-                    Вкажи номер твоєї кімнати:
+                    Вкажи номер твоєї кімнати (формат X-XXX):
                   </label>
                   <RoomNumberInput
                     valueDigits={roomDigits}
@@ -1330,7 +1334,6 @@ export default function App() {
       <header className="text-white sticky top-0 z-20 relative overflow-hidden">
         <WinterSkyBackdrop />
 
-        {/* Величний напис по центру під місяцем */}
         <div
           aria-hidden="true"
           className="pointer-events-none select-none absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 w-full text-center"
@@ -1380,7 +1383,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Кнопка налаштувань ⚙️ */}
             <button
               type="button"
               onClick={openSettings}
@@ -1394,9 +1396,8 @@ export default function App() {
       </header>
 
       <main className="px-4 -mt-2 space-y-4 flex-1 relative z-10">
-        {/* БЛОК 1: ЗБАЛАНСОВАНИЙ КОМПАКТНИЙ СТАТУС КЛЮЧА */}
+        {/* БЛОК 1: СТАТУС КЛЮЧА + КНОПКА "ДЕ КЛЮЧ" (лише коли ключ за батареєю) */}
         <section className="bg-white rounded-2xl border border-[#D2E2F3] p-3.5 shadow-xs space-y-2.5">
-          {/* Рядок 1: Симетричний заголовок + бейджик */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Key className="w-4 h-4 text-[#EA5C0B] shrink-0" />
@@ -1404,22 +1405,38 @@ export default function App() {
                 Ключ від побутової
               </h2>
             </div>
-            <span
-              className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
-                keyStatus?.is_taken
-                  ? 'bg-[#EA5C0B]/15 text-[#EA5C0B]'
-                  : 'bg-[#CBDCD7]/60 text-[#063025]'
-              }`}
-            >
-              {!keyStatus?.is_taken
-                ? 'У дверях'
-                : isKeyMine
-                ? 'У тебе'
-                : 'На руках'}
-            </span>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!keyStatus?.is_taken && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeyPhotoIndex(0);
+                    setShowKeyGuide(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0] transition"
+                >
+                  <ImageIcon className="w-3 h-3" />
+                  Де ключ
+                </button>
+              )}
+
+              <span
+                className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                  keyStatus?.is_taken
+                    ? 'bg-[#EA5C0B]/15 text-[#EA5C0B]'
+                    : 'bg-[#CBDCD7]/60 text-[#063025]'
+                }`}
+              >
+                {!keyStatus?.is_taken
+                  ? 'За батареєю'
+                  : isKeyMine
+                  ? 'У тебе'
+                  : 'На руках'}
+              </span>
+            </div>
           </div>
 
-          {/* Рядок 2: Основна дія на всю ширину */}
           {!keyStatus?.is_taken ? (
             <div className="space-y-2">
               <button
@@ -1433,11 +1450,11 @@ export default function App() {
               <div className="text-center">
                 <a
                   href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(
-                    'Хто зараз з ключем від побутової кімнати? У дверях його немає 🙏'
+                    'Хто зараз з ключем від побутової кімнати? За батареєю його немає 🙏'
                   )}`}
                   className="text-[10.5px] text-[#3764B0] hover:underline"
                 >
-                  Ключа немає в дверях? Написати в групу
+                  Ключа немає за батареєю? Написати в групу
                 </a>
               </div>
             </div>
@@ -1448,7 +1465,7 @@ export default function App() {
               className="w-full py-2.5 bg-[#1B3358] hover:bg-[#EA5C0B] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4 text-[#019F6A]" />
-              Залишив(ла) ключ у дверях
+              Повернув(ла) ключ за батарею
             </button>
           ) : (
             <div className="space-y-2">
@@ -1530,7 +1547,6 @@ export default function App() {
         </div>
 
         {mainView === 'queue' ? (
-          /* БЛОК 2А: СХЕМА КІМНАТИ (3 РЕАЛЬНІ МАШИНКИ ЗЛІВА НАПРАВО) + БРОНЬ + ЄДИНИЙ РОЗКЛАД */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -1539,34 +1555,14 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setShowLocationHint((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition shrink-0 ${
-                    showLocationHint
-                      ? 'bg-[#1B3358] text-white border-[#1B3358]'
-                      : 'bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0]'
-                  }`}
+                  onClick={() => setShowRoomMap(true)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition shrink-0 bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0]"
                 >
                   <MapPin className="w-3 h-3" />
-                  Як знайти
+                  Де побутова
                 </button>
               </div>
 
-              {showLocationHint && (
-                <div className="mb-2.5 px-3 py-2 rounded-xl bg-[#E8F1FA] border border-[#D2E2F3] flex items-center justify-between gap-2 text-[11px] text-[#1B3358]">
-                  <span>
-                    <strong>4 корпус, 4 поверх</strong> — від ліфтів у кінець коридору, перші двері праворуч.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowLocationHint(false)}
-                    className="p-0.5 text-[#3D4552] hover:text-[#1B3358] shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* 3 реалістичні машинки з панелями керування та круглими люками */}
               <div className="grid grid-cols-3 gap-2">
                 {MACHINES.map((machine) => (
                   <RealisticApplianceCard
@@ -1583,7 +1579,6 @@ export default function App() {
               </div>
             </div>
 
-           {/* Детальний статус обраної машинки зараз + кнопка "Звільнити", якщо слот твій */}
             <div
               className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center justify-between gap-2 ${
                 selectedMachineCurrentBooking
@@ -1631,7 +1626,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Форма бронювання */}
             <form onSubmit={handleCreateBooking} className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#31313D] flex items-center gap-1.5">
@@ -1720,7 +1714,6 @@ export default function App() {
               )}
             </form>
 
-            {/* ОБ'ЄДНАНИЙ АКТУАЛЬНИЙ РОЗКЛАД (УСІ 3 МАШИНИ РАЗОМ) */}
             <div className="pt-2 border-t border-[#E3ECF5]">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
                 Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
@@ -1811,7 +1804,6 @@ export default function App() {
             </div>
           </section>
         ) : (
-          /* БЛОК 2Б: ІСТОРІЯ */
           <section className="bg-white rounded-2xl border border-[#D2E2F3] p-4 shadow-xs space-y-4">
             <div className="grid grid-cols-2 gap-1.5 bg-[#D5E4F4] p-1 rounded-xl">
               <button
@@ -1916,7 +1908,6 @@ export default function App() {
                 )}
               </div>
             ) : (
-              /* ІСТОРІЯ КЛЮЧА */
               <div className="space-y-2">
                 {keyHistory.length === 0 ? (
                   <p className="text-xs text-[#9299A2] text-center py-6">
@@ -1953,7 +1944,7 @@ export default function App() {
                               )}
                               {item.action === 'returned' && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#CBDCD7]/70 text-[#063025]">
-                                  Залишив(ла) у дверях
+                                  Повернув(ла) за батарею
                                 </span>
                               )}
                               {item.action === 'intercepted' && (
@@ -1987,6 +1978,99 @@ export default function App() {
         )}
       </main>
 
+      {/* МОДАЛКА: ДЕ КЛЮЧ (2 фото) */}
+      {showKeyGuide && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowKeyGuide(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-2xl border border-[#D2E2F3] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Key className="w-4 h-4 text-[#FFE082]" />
+                Де знаходиться ключ
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKeyGuide(false)}
+                className="p-1 rounded-lg hover:bg-white/15 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 space-y-3">
+              <div className="grid grid-cols-2 gap-1.5 bg-[#E8F1FA] p-1 rounded-xl">
+                {KEY_PHOTOS.map((photo, idx) => (
+                  <button
+                    key={photo.src}
+                    type="button"
+                    onClick={() => setKeyPhotoIndex(idx)}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+                      keyPhotoIndex === idx
+                        ? 'bg-[#1B3358] text-white shadow-xs'
+                        : 'text-[#3D4552]'
+                    }`}
+                  >
+                    Фото {idx + 1}
+                  </button>
+                ))}
+              </div>
+
+              <div className="rounded-xl overflow-hidden border border-[#D2E2F3] bg-[#0F172A]">
+                <img
+                  src={KEY_PHOTOS[keyPhotoIndex].src}
+                  alt={KEY_PHOTOS[keyPhotoIndex].caption}
+                  className="w-full max-h-[60vh] object-contain mx-auto"
+                />
+              </div>
+
+              <p className="text-xs font-bold text-center text-[#31313D]">
+                {KEY_PHOTOS[keyPhotoIndex].caption}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* МОДАЛКА: ДЕ ПОБУТОВА КІМНАТА (схема поверху) */}
+      {showRoomMap && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/75 backdrop-blur-xs flex items-center justify-center p-2"
+          onClick={() => setShowRoomMap(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-2xl border border-[#D2E2F3] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <MapPin className="w-4 h-4 text-[#FFE082]" />
+                Де побутова кімната
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRoomMap(false)}
+                className="p-1 rounded-lg hover:bg-white/15 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-2 bg-white">
+              <img
+                src="/floor-plan.jpeg"
+                alt="Схема, як дійти до побутової кімнати"
+                className="w-full h-auto max-h-[82vh] object-contain rounded-xl"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* МОДАЛКА НАЛАШТУВАНЬ ⚙️ */}
       {showSettings && (
         <div
@@ -2012,10 +2096,9 @@ export default function App() {
             </div>
 
             <form onSubmit={handleSaveSettings} className="p-4 space-y-4">
-              {/* Зміна номера кімнати */}
               <div>
                 <label className="block text-xs font-bold text-[#31313D] mb-1.5">
-                  Номер твоєї кімнати (3 цифри після 4-):
+                  Номер твоєї кімнати (формат X-XXX):
                 </label>
                 <RoomNumberInput
                   valueDigits={settingsRoomDigits}
@@ -2023,7 +2106,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Перемикач сповіщень у Telegram */}
               <button
                 type="button"
                 onClick={() => setSettingsNotifications((prev) => !prev)}
