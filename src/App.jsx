@@ -1943,18 +1943,21 @@ export default function App() {
             <div
               className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center justify-between gap-2 ${
                 selectedMachineCurrentBooking
-                  ? 'bg-[#EFB548]/30 border-[#EA5C0B]/50 text-[#31313D]'
-                  : 'bg-[#CBDCD7]/50 border-[#508B7C] text-[#063025]'
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                  : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
               }`}
             >
               {selectedMachineCurrentBooking ? (
                 <>
                   <div className="min-w-0">
-                    <div className="font-bold leading-snug">
-                      {selectedMachineMeta.shortTitle} • до{' '}
-                      {formatTime(selectedMachineCurrentBooking.end_time)}
+                    <div className="font-bold leading-snug flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" />
+                      <span>
+                        {selectedMachineMeta.shortTitle} • до{' '}
+                        {formatTime(selectedMachineCurrentBooking.end_time)}
+                      </span>
                     </div>
-                    <div className="text-[11px] text-[#3D4552] mt-0.5 leading-snug truncate">
+                    <div className="text-[11px] text-[#7F1D1D]/80 mt-0.5 leading-snug truncate pl-3.5">
                       {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
                       {selectedMachineCurrentBooking.employee?.room_number})
                     </div>
@@ -1980,7 +1983,7 @@ export default function App() {
                       {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зараз вільна
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#063025]/80 mt-0.5 leading-snug pl-5.5">
+                  <div className="text-[11px] text-[#166534]/80 mt-0.5 leading-snug pl-5.5">
                     Можна бронювати слот прямо зараз
                   </div>
                 </div>
@@ -2072,10 +2075,9 @@ export default function App() {
             {/* РОЗКЛАД: ПЕРЕМИКАЧ СПИСОК / ТАЙМЛАЙН */}
             <div className="pt-2 border-t border-[#E3ECF5] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2]">
-                  Розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
-                </h3>
-
+                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] whitespace-nowrap">
+                  {selectedDay === 'today' ? 'Сьогодні' : 'Завтра'} ({unifiedActiveSchedule.length})
+                 </h3>
                 <div className="flex gap-0.5 bg-[#E8F1FA] p-0.5 rounded-lg border border-[#D2E2F3]">
                   <button
                     type="button"
