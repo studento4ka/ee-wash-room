@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Key, WashingMachine, Wind, Phone, Search, CheckCircle2,
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
   LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft,
-  Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut, Image as ImageIcon
+  Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut,
+  Image as ImageIcon, Pencil, List, LayoutGrid, Sparkles
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -15,13 +16,11 @@ const normalizePhone = (raw) => {
   return digits;
 };
 
-// Залишає до 4 цифр (для маски X-XXX)
 const extractRoomDigits = (room) => {
   if (!room) return '';
   return String(room).replace(/\D/g, '').slice(0, 4);
 };
 
-// Форматує 4 цифри у вигляд X-XXX
 const formatRoomStandard = (digits) => {
   const clean = String(digits || '').replace(/\D/g, '').slice(0, 4);
   return clean.length === 4 ? `${clean[0]}-${clean.slice(1)}` : '';
@@ -36,6 +35,12 @@ const formatRoomDisplay = (digits) => {
 const formatTime = (iso) => {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+};
+
+const formatTimeInputVal = (iso) => {
+  if (!iso) return '09:00';
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
 const formatDateShort = (iso) => {
@@ -79,7 +84,18 @@ const DURATION_OPTIONS = Array.from({ length: 12 }, (_, idx) => {
   return { minutes, label };
 });
 
-// Медіа-підказки
+// 8 рандомних побажань / жартів після бронювання
+const FUN_BOOKING_MESSAGES = [
+  'Нехай жодна шкарпетка сьогодні не зникне в пральному всесвіті! 🧦',
+  'Бажаємо, щоб білі речі залишились білими, а нерви — сталевими! ✨',
+  'Секретний лайфхак: кидай у пралку тільки одяг, без телефону і готівки 😄',
+  'Хай речі висохнуть швидше, ніж закінчиться кава! ☕',
+  'Збережи спокій і перевір кишені перед запуском — там може бути скарб! 💸',
+  'Сьогодні чудовий день для свіжих думок і свіжого худі! 🫧',
+  'Машинка вже готує своє фірмове техно на 1200 обертів! 🎵',
+  'Пам’ятай: найкращий антистрес — це теплий светр прямо з сушки! 🔥',
+];
+
 const KEY_PHOTOS = [
   {
     src: '/key-corridor.png',
@@ -91,7 +107,6 @@ const KEY_PHOTOS = [
   },
 ];
 
-// Конфігурація техніки у фізичному порядку зліва направо
 const MACHINES = [
   {
     id: 'dryer',
@@ -159,15 +174,9 @@ function SnowfallOverlay() {
     <>
       <style>{`
         @keyframes eeSnowFall {
-          0% {
-            transform: translateY(-14px) translateX(0px);
-          }
-          50% {
-            transform: translateY(50vh) translateX(12px);
-          }
-          100% {
-            transform: translateY(105vh) translateX(-8px);
-          }
+          0% { transform: translateY(-14px) translateX(0px); }
+          50% { transform: translateY(50vh) translateX(12px); }
+          100% { transform: translateY(105vh) translateX(-8px); }
         }
         @keyframes eeStarTwinkle {
           0%, 100% { opacity: 0.35; transform: scale(0.9); }
@@ -180,6 +189,10 @@ function SnowfallOverlay() {
         @keyframes eeWaterWave {
           0%, 100% { transform: translateY(0px) rotate(-3deg); }
           50% { transform: translateY(-2px) rotate(3deg); }
+        }
+        @keyframes eeToastIn {
+          0% { opacity: 0; transform: translate(-50%, -18px) scale(0.96); }
+          100% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
         }
       `}</style>
       <div
@@ -201,6 +214,199 @@ function SnowfallOverlay() {
         ))}
       </div>
     </>
+  );
+}
+
+/* Візуальний таймлайн (горизонтальна шкала 00–24) */
+function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEditBooking }) {
+  const scrollRef = useRef(null);
+  const HOUR_WIDTH = 88; // ширша шкала, щоб текст і час краще влазили
+  const TOTAL_WIDTH = HOUR_WIDTH * 24;
+  const hours = Array.from({ length: 25 }, (_, i) => i);
+
+  const targetDate = useMemo(() => {
+    const d = new Date(nowTick);
+    if (selectedDay === 'tomorrow') d.setDate(d.getDate() + 1);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, [selectedDay, nowTick]);
+
+  const dayStartMs = targetDate.getTime();
+  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    if (selectedDay === 'today') {
+      const now = new Date(nowTick);
+      const currentHour = now.getHours() + now.getMinutes() / 60;
+      const targetScroll = Math.max(0, (currentHour - 1.5) * HOUR_WIDTH);
+      scrollRef.current.scrollLeft = targetScroll;
+    } else {
+      scrollRef.current.scrollLeft = 8 * HOUR_WIDTH;
+    }
+  }, [selectedDay]);
+
+  const nowDate = new Date(nowTick);
+  const isToday = targetDate.toDateString() === nowDate.toDateString();
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const nowLeftPx = (nowMinutes / 60) * HOUR_WIDTH;
+
+  const getShortName = (fullName) => {
+    if (!fullName) return 'Користувач';
+    const parts = fullName.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0];
+    return `${parts[0]} ${parts[1][0]}.`;
+  };
+
+  return (
+    <div className="border border-[#D2E2F3] rounded-xl overflow-hidden bg-white">
+      <div className="flex">
+        {/* Фіксована ліва колонка (ширша, щоб Пралка №1/№2 не обрізались) */}
+        <div className="w-[98px] shrink-0 bg-[#F4F8FC] border-r border-[#D2E2F3] z-10">
+          <div className="h-7 border-b border-[#D2E2F3] flex items-center justify-center text-[9.5px] font-bold text-[#9299A2] uppercase tracking-wider">
+            Техніка
+          </div>
+          {MACHINES.map((machine) => {
+            const MachineIcon = machine.Icon;
+            return (
+              <div
+                key={machine.id}
+                className="h-14 border-b last:border-b-0 border-[#E3ECF5] px-2 flex flex-col justify-center gap-0.5"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: machine.accentHex }}
+                  />
+                  <span className="text-[10.5px] font-bold text-[#31313D] leading-tight whitespace-nowrap">
+                    {machine.shortTitle}
+                  </span>
+                </div>
+                <span className="text-[9px] text-[#9299A2] flex items-center gap-1 pl-3.5">
+                  <MachineIcon className="w-2.5 h-2.5" />
+                  {machine.positionLabel}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Прокручувана шкала часу */}
+        <div ref={scrollRef} className="overflow-x-auto flex-1 relative">
+          <div style={{ width: `${TOTAL_WIDTH}px` }} className="relative">
+            {/* Лінійка годин */}
+            <div className="h-7 border-b border-[#D2E2F3] bg-[#F8FAFC] relative">
+              {hours.map((h) => (
+                <div
+                  key={h}
+                  style={{ left: `${h * HOUR_WIDTH}px` }}
+                  className="absolute top-0 bottom-0 flex flex-col justify-center -translate-x-1/2"
+                >
+                  <span className="text-[9.5px] font-bold text-[#64748B] px-1">
+                    {h === 24 ? '24' : String(h).padStart(2, '0')}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Доріжки машинок */}
+            <div className="relative">
+              {hours.map((h) => (
+                <div
+                  key={`line-${h}`}
+                  style={{ left: `${h * HOUR_WIDTH}px` }}
+                  className="absolute top-0 bottom-0 w-px bg-[#E3ECF5] pointer-events-none"
+                />
+              ))}
+
+              {isToday && (
+                <div
+                  style={{ left: `${nowLeftPx}px` }}
+                  className="absolute top-0 bottom-0 w-[2px] bg-[#EF4444] z-20 pointer-events-none"
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#EF4444] absolute -top-1 -left-[3px]" />
+                </div>
+              )}
+
+              {MACHINES.map((machine) => {
+                const machineBookings = bookings.filter((b) => {
+                  if (b.resource !== machine.id) return false;
+                  const s = new Date(b.start_time).getTime();
+                  const e = new Date(b.end_time).getTime();
+                  return e > dayStartMs && s < dayEndMs;
+                });
+
+                return (
+                  <div
+                    key={`track-${machine.id}`}
+                    className="h-14 border-b last:border-b-0 border-[#E3ECF5] relative"
+                  >
+                    {machineBookings.map((b) => {
+                      const sMs = Math.max(dayStartMs, new Date(b.start_time).getTime());
+                      const eMs = Math.min(dayEndMs, new Date(b.end_time).getTime());
+                      const startHours = (sMs - dayStartMs) / 3600000;
+                      const durHours = (eMs - sMs) / 3600000;
+                      const leftPx = startHours * HOUR_WIDTH;
+                      const widthPx = Math.max(24, durHours * HOUR_WIDTH - 2);
+                      const isMine = b.employee_id === currentUserId;
+                      const isPast = new Date(b.end_time).getTime() <= nowTick;
+                      const isCompact = widthPx < 54; // вузький слот (<= 45 хв)
+
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => {
+                            if (isMine && !isPast) onEditBooking(b);
+                          }}
+                          title={`${b.employee?.full_name} (${formatTime(b.start_time)}–${formatTime(b.end_time)})`}
+                          style={{
+                            left: `${leftPx + 1}px`,
+                            width: `${widthPx}px`,
+                            backgroundColor: machine.accentHex,
+                          }}
+                          className={`absolute top-2 bottom-2 rounded-lg text-white flex flex-col justify-center overflow-hidden shadow-xs transition ${
+                            isCompact ? 'items-center px-0.5 text-center' : 'px-1.5 text-left'
+                          } ${
+                            isPast
+                              ? 'opacity-45'
+                              : isMine
+                              ? 'ring-2 ring-[#FFE082] cursor-pointer hover:brightness-110'
+                              : 'opacity-90 cursor-default'
+                          }`}
+                        >
+                          {isCompact ? (
+                            isMine && !isPast ? (
+                              <Pencil className="w-3.5 h-3.5" />
+                            ) : (
+                              <span className="text-[8.5px] font-bold leading-none">
+                                {formatTime(b.start_time)}
+                              </span>
+                            )
+                          ) : (
+                            <>
+                              <div className="text-[9.5px] font-bold leading-tight truncate flex items-center gap-0.5">
+                                {isMine && !isPast && <Pencil className="w-2.5 h-2.5 shrink-0" />}
+                                <span className="truncate">
+                                  {isMine ? 'Ти' : getShortName(b.employee?.full_name)}
+                                </span>
+                              </div>
+                              <div className="text-[8.5px] opacity-90 leading-tight truncate">
+                                {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                              </div>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -458,7 +664,6 @@ function WinterSkyBackdrop({ compact = false }) {
   );
 }
 
-/* Універсальне поле введення кімнати з маскою X-XXX */
 function RoomNumberInput({ valueDigits, onChangeDigits }) {
   return (
     <input
@@ -491,6 +696,17 @@ export default function App() {
 
   const [mainView, setMainView] = useState('queue');
   const [historyFilter, setHistoryFilter] = useState('machines');
+  const [scheduleView, setScheduleView] = useState('list'); // 'list' | 'timeline'
+
+  // Спливаюче сповіщення (toast) з жартом після бронювання
+  const [bookingToast, setBookingToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  // Модалка редагування запису
+  const [editingBooking, setEditingBooking] = useState(null);
+  const [editStartTime, setEditStartTime] = useState('09:00');
+  const [editDuration, setEditDuration] = useState(90);
+  const [editMsg, setEditMsg] = useState(null);
 
   // Модалки для фото ключа та схеми побутової кімнати
   const [showKeyGuide, setShowKeyGuide] = useState(false);
@@ -523,9 +739,20 @@ export default function App() {
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
 
+  const showSuccessToast = (title, joke) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setBookingToast({ title, joke });
+    toastTimerRef.current = setTimeout(() => {
+      setBookingToast(null);
+    }, 5500);
+  };
+
   useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -534,20 +761,12 @@ export default function App() {
       tg.expand();
 
       try {
-        if (tg.disableVerticalSwipes) {
-          tg.disableVerticalSwipes();
-        }
-        if (tg.requestFullscreen) {
-          tg.requestFullscreen();
-        }
-        if (tg.setHeaderColor) {
-          tg.setHeaderColor('#13243E');
-        }
-        if (tg.setBackgroundColor) {
-          tg.setBackgroundColor('#E8F1FA');
-        }
+        if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+        if (tg.requestFullscreen) tg.requestFullscreen();
+        if (tg.setHeaderColor) tg.setHeaderColor('#13243E');
+        if (tg.setBackgroundColor) tg.setBackgroundColor('#E8F1FA');
       } catch (e) {
-        // Ігноруємо у звичайному браузері або версіях Telegram < 8.0
+        // Ігноруємо у браузері
       }
     }
     loadAllData();
@@ -632,6 +851,86 @@ export default function App() {
       .gte('end_time', sevenDaysAgo.toISOString())
       .order('start_time', { ascending: true });
     if (data) setBookings(data);
+  };
+
+  const openEditModal = (booking) => {
+    setEditingBooking(booking);
+    setEditStartTime(formatTimeInputVal(booking.start_time));
+    const diffMin = Math.round(
+      (new Date(booking.end_time).getTime() - new Date(booking.start_time).getTime()) / 60000
+    );
+    const closest = DURATION_OPTIONS.reduce((prev, curr) =>
+      Math.abs(curr.minutes - diffMin) < Math.abs(prev.minutes - diffMin) ? curr : prev
+    );
+    setEditDuration(closest.minutes);
+    setEditMsg(null);
+  };
+
+  const editEndTimePreview = useMemo(() => {
+    if (!editStartTime || !editStartTime.includes(':')) return '';
+    const [hh, mm] = editStartTime.split(':').map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) return '';
+    const d = new Date();
+    d.setHours(hh, mm + editDuration, 0, 0);
+    return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  }, [editStartTime, editDuration]);
+
+  const handleSaveEditBooking = async (e) => {
+    e.preventDefault();
+    if (!editingBooking || busyAction) return;
+    setEditMsg(null);
+
+    const [hh, mm] = editStartTime.split(':').map(Number);
+    const start = new Date(editingBooking.start_time);
+    start.setHours(hh, mm, 0, 0);
+    const end = new Date(start.getTime() + editDuration * 60 * 1000);
+
+    if (end.getTime() <= Date.now()) {
+      setEditMsg({ type: 'error', text: 'Цей час уже минув. Обери актуальний час.' });
+      return;
+    }
+
+    // Перевірка конфліктів (виключаючи власний редагований запис)
+    const conflict = bookings.find(
+      (b) =>
+        b.id !== editingBooking.id &&
+        b.resource === editingBooking.resource &&
+        new Date(b.start_time) < end &&
+        new Date(b.end_time) > start
+    );
+
+    if (conflict) {
+      setEditMsg({
+        type: 'error',
+        text: `Час перетинається з бронюванням: ${conflict.employee?.full_name} (${formatTime(conflict.start_time)}–${formatTime(conflict.end_time)})`,
+      });
+      return;
+    }
+
+    setBusyAction(true);
+    const { error } = await supabase
+      .from('bookings')
+      .update({
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        notified_start: false,
+        notified_end: false,
+      })
+      .eq('id', editingBooking.id);
+    setBusyAction(false);
+
+    if (error) {
+      setEditMsg({ type: 'error', text: 'Помилка збереження: ' + error.message });
+      return;
+    }
+
+    await fetchBookings();
+    const meta = getMachineMeta(editingBooking.resource);
+    setEditingBooking(null);
+    showSuccessToast(
+      `Оновлено: ${meta.shortTitle} (${formatTime(start.toISOString())}–${formatTime(end.toISOString())})`,
+      'Час успішно змінено! 👍'
+    );
   };
 
   const openSettings = () => {
@@ -924,7 +1223,15 @@ export default function App() {
     if (error) {
       setBookingMsg({ type: 'error', text: 'Помилка бронювання: ' + error.message });
     } else {
-      setBookingMsg({ type: 'success', text: 'Слот успішно заброньовано!' });
+      const meta = getMachineMeta(activeTab);
+      const dayLabel = selectedDay === 'today' ? 'сьогодні' : 'завтра';
+      const randomJoke =
+        FUN_BOOKING_MESSAGES[Math.floor(Math.random() * FUN_BOOKING_MESSAGES.length)];
+
+      showSuccessToast(
+        `Заброньовано: ${meta.shortTitle} (${dayLabel}, ${formatTime(start.toISOString())}–${formatTime(end.toISOString())})`,
+        randomJoke
+      );
       fetchBookings();
     }
   };
@@ -945,7 +1252,7 @@ export default function App() {
       })
       .eq('id', bookingId);
     await fetchBookings();
-    setBookingMsg({ type: 'success', text: 'Машинку звільнено достроково!' });
+    showSuccessToast('Машинку звільнено достроково!', 'Дякуємо, що дбаєш про чергу ✨');
     setBusyAction(false);
   };
 
@@ -1330,6 +1637,34 @@ export default function App() {
     <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
       <SnowfallOverlay />
 
+      {/* Спливаюче сповіщення (Toast) з жартом/побажанням */}
+      {bookingToast && (
+        <div
+          style={{
+            top: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
+            animation: 'eeToastIn 0.28s ease-out forwards',
+          }}
+          className="fixed left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-[#1B3358] text-white rounded-2xl border border-white/20 shadow-2xl p-3.5 flex items-start gap-2.5"
+        >
+          <Sparkles className="w-5 h-5 text-[#FFE082] shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-bold leading-snug text-white">
+              {bookingToast.title}
+            </div>
+            <div className="text-[11px] text-[#D5E6F7] mt-1 leading-snug">
+              {bookingToast.joke}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBookingToast(null)}
+            className="p-1 rounded-lg hover:bg-white/15 shrink-0 transition"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Зимова шапка */}
       <header className="text-white sticky top-0 z-20 relative overflow-hidden">
         <WinterSkyBackdrop />
@@ -1396,49 +1731,33 @@ export default function App() {
       </header>
 
       <main className="px-4 -mt-2 space-y-4 flex-1 relative z-10">
-        {/* БЛОК 1: СТАТУС КЛЮЧА + КНОПКА "ДЕ КЛЮЧ" (лише коли ключ за батареєю) */}
+        {/* БЛОК 1: СТАТУС КЛЮЧА */}
         <section className="bg-white rounded-2xl border border-[#D2E2F3] p-3.5 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Key className="w-4 h-4 text-[#EA5C0B] shrink-0" />
-              <h2 className="font-bold text-[13px] text-[#31313D] truncate">
+              <h2 className="font-bold text-[13px] text-[#31313D] whitespace-nowrap">
                 Ключ
               </h2>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {!keyStatus?.is_taken && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKeyPhotoIndex(0);
-                    setShowKeyGuide(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0] transition"
-                >
-                  <ImageIcon className="w-3 h-3" />
-                  Де ключ
-                </button>
-              )}
-
-              <span
-                className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
-                  keyStatus?.is_taken
-                    ? 'bg-[#EA5C0B]/15 text-[#EA5C0B]'
-                    : 'bg-[#CBDCD7]/60 text-[#063025]'
-                }`}
-              >
-                {!keyStatus?.is_taken
-                  ? 'За батареєю'
-                  : isKeyMine
-                  ? 'У тебе'
-                  : 'На руках'}
-              </span>
-            </div>
+            <span
+              className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                keyStatus?.is_taken
+                  ? 'bg-[#EA5C0B]/15 text-[#EA5C0B]'
+                  : 'bg-[#CBDCD7]/60 text-[#063025]'
+              }`}
+            >
+              {!keyStatus?.is_taken
+                ? 'За батареєю'
+                : isKeyMine
+                ? 'У тебе'
+                : 'На руках'}
+            </span>
           </div>
 
           {!keyStatus?.is_taken ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <button
                 onClick={handleTakeKey}
                 disabled={busyAction}
@@ -1447,14 +1766,27 @@ export default function App() {
                 <Key className="w-3.5 h-3.5" />
                 Я взяв(ла) ключ
               </button>
-              <div className="text-center">
+
+              <div className="flex items-center justify-center gap-3 text-[11px] flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeyPhotoIndex(0);
+                    setShowKeyGuide(true);
+                  }}
+                  className="inline-flex items-center gap-1 font-bold text-[#3764B0] hover:text-[#EA5C0B] transition"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  Фото, де ключ
+                </button>
+                <span className="text-[#CBD5E1]">|</span>
                 <a
                   href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(
                     'Хто зараз з ключем від побутової кімнати? За батареєю його немає 🙏'
                   )}`}
-                  className="text-[10.5px] text-[#3764B0] hover:underline"
+                  className="text-[#64748B] hover:text-[#3764B0] hover:underline transition"
                 >
-                  Ключа немає за батареєю? Написати в групу
+                  Немає ключа? Написати в групу
                 </a>
               </div>
             </div>
@@ -1556,10 +1888,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowRoomMap(true)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition shrink-0 bg-[#E8F1FA] text-[#3764B0] border-[#D2E2F3] hover:border-[#3764B0]"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#3764B0] hover:text-[#EA5C0B] transition shrink-0"
                 >
-                  <MapPin className="w-3 h-3" />
-                  Де побутова
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  Фото, де кімната
                 </button>
               </div>
 
@@ -1700,26 +2032,58 @@ export default function App() {
                 Записатися на {selectedMachineMeta.buttonTitle}
               </button>
 
-              {bookingMsg && (
-                <div
-                  className={`p-2.5 rounded-xl text-xs flex items-start gap-2 ${
-                    bookingMsg.type === 'error'
-                      ? 'bg-[#D00000]/10 text-[#D00000] border border-[#D00000]/30'
-                      : 'bg-[#CBDCD7]/60 text-[#063025] border border-[#508B7C]'
-                  }`}
-                >
+              {bookingMsg && bookingMsg.type === 'error' && (
+                <div className="p-2.5 rounded-xl text-xs flex items-start gap-2 bg-[#D00000]/10 text-[#D00000] border border-[#D00000]/30">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{bookingMsg.text}</span>
                 </div>
               )}
             </form>
 
-            <div className="pt-2 border-t border-[#E3ECF5]">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2] mb-2">
-                Актуальний розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
-              </h3>
+            {/* РОЗКЛАД: ПЕРЕМИКАЧ СПИСОК / ТАЙМЛАЙН */}
+            <div className="pt-2 border-t border-[#E3ECF5] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9299A2]">
+                  Розклад на {selectedDay === 'today' ? 'сьогодні' : 'завтра'} ({unifiedActiveSchedule.length})
+                </h3>
 
-              {unifiedActiveSchedule.length === 0 ? (
+                <div className="flex gap-0.5 bg-[#E8F1FA] p-0.5 rounded-lg border border-[#D2E2F3]">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleView('list')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                      scheduleView === 'list'
+                        ? 'bg-[#1B3358] text-white shadow-xs'
+                        : 'text-[#3D4552]'
+                    }`}
+                  >
+                    <List className="w-3 h-3" />
+                    Список
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleView('timeline')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                      scheduleView === 'timeline'
+                        ? 'bg-[#1B3358] text-white shadow-xs'
+                        : 'text-[#3D4552]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3 h-3" />
+                    Таймлайн
+                  </button>
+                </div>
+              </div>
+
+              {scheduleView === 'timeline' ? (
+                <TimelineSchedule
+                  bookings={bookings}
+                  selectedDay={selectedDay}
+                  nowTick={nowTick}
+                  currentUserId={currentUser.id}
+                  onEditBooking={openEditModal}
+                />
+              ) : unifiedActiveSchedule.length === 0 ? (
                 <p className="text-xs text-[#9299A2] text-center py-4">
                   Актуальних записів немає — усі машини вільні
                 </p>
@@ -1773,13 +2137,24 @@ export default function App() {
                         </div>
 
                         {isMine ? (
-                          <button
-                            onClick={() => handleCancelBooking(b.id)}
-                            className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition shrink-0"
-                            title="Видалити запис"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(b)}
+                              className="p-2 text-[#019F6A] hover:bg-[#019F6A]/10 rounded-lg transition"
+                              title="Редагувати час"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCancelBooking(b.id)}
+                              className="p-2 text-[#D00000] hover:bg-[#D00000]/10 rounded-lg transition"
+                              title="Видалити запис"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         ) : (
                           (b.employee?.username || b.employee?.tg_id) && (
                             <a
@@ -1977,6 +2352,97 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {/* МОДАЛКА: РЕДАГУВАННЯ ЧАСУ ЗАПИСУ */}
+      {editingBooking && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEditingBooking(null)}
+        >
+          <div
+            className="w-full max-w-xs bg-white rounded-2xl border border-[#D2E2F3] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Pencil className="w-4 h-4 text-[#019F6A]" />
+                Редагувати час
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBooking(null)}
+                className="p-1 rounded-lg hover:bg-white/15 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditBooking} className="p-4 space-y-4">
+              {(() => {
+                const meta = getMachineMeta(editingBooking.resource);
+                const MachineIcon = meta.Icon;
+                return (
+                  <div className="p-2.5 rounded-xl bg-[#F1F5F9] border border-[#D2E2F3] flex items-center justify-between">
+                    <span className="text-[11px] text-[#64748B]">Техніка:</span>
+                    <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-md text-white inline-flex items-center gap-1 ${meta.badgeBg}`}>
+                      <MachineIcon className="w-3 h-3" /> {meta.shortTitle}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-[#3D4552] mb-1">Початок</label>
+                  <input
+                    type="time"
+                    required
+                    value={editStartTime}
+                    onChange={(e) => setEditStartTime(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs font-bold bg-white text-[#31313D] focus:outline-none focus:border-[#019F6A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#3D4552] mb-1 flex items-center justify-between">
+                    <span>Тривалість</span>
+                    {editEndTimePreview && (
+                      <span className="text-[10px] font-bold text-[#019F6A]">
+                        до {editEndTimePreview}
+                      </span>
+                    )}
+                  </label>
+                  <select
+                    value={editDuration}
+                    onChange={(e) => setEditDuration(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs font-bold bg-white text-[#31313D] focus:outline-none focus:border-[#019F6A]"
+                  >
+                    {DURATION_OPTIONS.map((opt) => (
+                      <option key={opt.minutes} value={opt.minutes}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {editMsg && (
+                <div className="p-2.5 rounded-xl text-xs flex items-start gap-2 bg-[#D00000]/10 text-[#D00000] border border-[#D00000]/30">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{editMsg.text}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="w-full py-2.5 bg-[#019F6A] hover:bg-[#063025] text-white text-xs font-bold rounded-xl transition"
+              >
+                {busyAction ? 'Збереження...' : 'Зберегти новий час'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* МОДАЛКА: ДЕ КЛЮЧ (2 фото) */}
       {showKeyGuide && (
