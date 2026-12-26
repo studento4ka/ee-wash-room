@@ -4,7 +4,7 @@ import {
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
   LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft,
   Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut,
-  Image as ImageIcon, Pencil, List, LayoutGrid, Sparkles
+  Image as ImageIcon, Pencil, List, LayoutGrid
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -191,8 +191,8 @@ function SnowfallOverlay() {
           50% { transform: translateY(-2px) rotate(3deg); }
         }
         @keyframes eeToastIn {
-          0% { opacity: 0; transform: translate(-50%, -18px) scale(0.96); }
-          100% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+          0% { opacity: 0; transform: translateY(-16px) scale(0.96); }
+          100% { opacity: 1; transform: translateY(0px) scale(1); }
         }
       `}</style>
       <div
@@ -220,7 +220,7 @@ function SnowfallOverlay() {
 /* Візуальний таймлайн (горизонтальна шкала 00–24) */
 function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEditBooking }) {
   const scrollRef = useRef(null);
-  const HOUR_WIDTH = 88; // ширша шкала, щоб текст і час краще влазили
+  const HOUR_WIDTH = 88;
   const TOTAL_WIDTH = HOUR_WIDTH * 24;
   const hours = Array.from({ length: 25 }, (_, i) => i);
 
@@ -261,7 +261,6 @@ function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEdi
   return (
     <div className="border border-[#D2E2F3] rounded-xl overflow-hidden bg-white">
       <div className="flex">
-        {/* Фіксована ліва колонка (ширша, щоб Пралка №1/№2 не обрізались) */}
         <div className="w-[98px] shrink-0 bg-[#F4F8FC] border-r border-[#D2E2F3] z-10">
           <div className="h-7 border-b border-[#D2E2F3] flex items-center justify-center text-[9.5px] font-bold text-[#9299A2] uppercase tracking-wider">
             Техніка
@@ -291,10 +290,8 @@ function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEdi
           })}
         </div>
 
-        {/* Прокручувана шкала часу */}
         <div ref={scrollRef} className="overflow-x-auto flex-1 relative">
           <div style={{ width: `${TOTAL_WIDTH}px` }} className="relative">
-            {/* Лінійка годин */}
             <div className="h-7 border-b border-[#D2E2F3] bg-[#F8FAFC] relative">
               {hours.map((h) => (
                 <div
@@ -309,7 +306,6 @@ function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEdi
               ))}
             </div>
 
-            {/* Доріжки машинок */}
             <div className="relative">
               {hours.map((h) => (
                 <div
@@ -350,7 +346,7 @@ function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEdi
                       const widthPx = Math.max(24, durHours * HOUR_WIDTH - 2);
                       const isMine = b.employee_id === currentUserId;
                       const isPast = new Date(b.end_time).getTime() <= nowTick;
-                      const isCompact = widthPx < 54; // вузький слот (<= 45 хв)
+                      const isCompact = widthPx < 54;
 
                       return (
                         <button
@@ -371,7 +367,7 @@ function TimelineSchedule({ bookings, selectedDay, nowTick, currentUserId, onEdi
                             isPast
                               ? 'opacity-45'
                               : isMine
-                              ? 'ring-2 ring-[#FFE082] cursor-pointer hover:brightness-110'
+                              ? 'ring-2 ring-[#EF4444] ring-offset-1 ring-offset-white cursor-pointer hover:brightness-110'
                               : 'opacity-90 cursor-default'
                           }`}
                         >
@@ -696,24 +692,20 @@ export default function App() {
 
   const [mainView, setMainView] = useState('queue');
   const [historyFilter, setHistoryFilter] = useState('machines');
-  const [scheduleView, setScheduleView] = useState('list'); // 'list' | 'timeline'
+  const [scheduleView, setScheduleView] = useState('list');
 
-  // Спливаюче сповіщення (toast) з жартом після бронювання
   const [bookingToast, setBookingToast] = useState(null);
   const toastTimerRef = useRef(null);
 
-  // Модалка редагування запису
   const [editingBooking, setEditingBooking] = useState(null);
   const [editStartTime, setEditStartTime] = useState('09:00');
   const [editDuration, setEditDuration] = useState(90);
   const [editMsg, setEditMsg] = useState(null);
 
-  // Модалки для фото ключа та схеми побутової кімнати
   const [showKeyGuide, setShowKeyGuide] = useState(false);
   const [keyPhotoIndex, setKeyPhotoIndex] = useState(0);
   const [showRoomMap, setShowRoomMap] = useState(false);
 
-  // Модалка налаштувань
   const [showSettings, setShowSettings] = useState(false);
   const [settingsRoomDigits, setSettingsRoomDigits] = useState('');
   const [settingsNotifications, setSettingsNotifications] = useState(true);
@@ -739,9 +731,9 @@ export default function App() {
   const [bookingMsg, setBookingMsg] = useState(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  const showSuccessToast = (title, joke) => {
+  const showSuccessToast = (title, meta, joke) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setBookingToast({ title, joke });
+    setBookingToast({ title, meta, joke });
     toastTimerRef.current = setTimeout(() => {
       setBookingToast(null);
     }, 5500);
@@ -890,7 +882,6 @@ export default function App() {
       return;
     }
 
-    // Перевірка конфліктів (виключаючи власний редагований запис)
     const conflict = bookings.find(
       (b) =>
         b.id !== editingBooking.id &&
@@ -928,8 +919,9 @@ export default function App() {
     const meta = getMachineMeta(editingBooking.resource);
     setEditingBooking(null);
     showSuccessToast(
-      `Оновлено: ${meta.shortTitle} (${formatTime(start.toISOString())}–${formatTime(end.toISOString())})`,
-      'Час успішно змінено! 👍'
+      'Час оновлено!',
+      `${meta.shortTitle} • ${formatTime(start.toISOString())}–${formatTime(end.toISOString())}`,
+      'Зміни успішно збережено 👍'
     );
   };
 
@@ -1109,25 +1101,39 @@ export default function App() {
     if (!currentUser || busyAction) return;
     setBusyAction(true);
 
-    const isIntercept = keyStatus?.is_taken && keyStatus?.holder_id && keyStatus.holder_id !== currentUser.id;
+    const isIntercept =
+      keyStatus?.is_taken && keyStatus?.holder_id && keyStatus.holder_id !== currentUser.id;
     const prevHolderId = isIntercept ? keyStatus.holder_id : null;
+    const nowIso = new Date().toISOString();
 
-    await Promise.all([
+    setKeyStatus((prev) => ({
+      ...(prev || { id: 1 }),
+      is_taken: true,
+      holder_id: currentUser.id,
+      holder: currentUser,
+      taken_at: nowIso,
+      updated_at: nowIso,
+    }));
+
+    const [statusRes, historyRes] = await Promise.all([
       supabase
         .from('key_status')
-        .update({
+        .upsert({
+          id: 1,
           is_taken: true,
           holder_id: currentUser.id,
-          taken_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', 1),
+          taken_at: nowIso,
+          updated_at: nowIso,
+        }),
       supabase.from('key_history').insert({
         employee_id: currentUser.id,
         action: isIntercept ? 'intercepted' : 'taken',
         previous_holder_id: prevHolderId,
       }),
     ]);
+
+    if (statusRes.error) console.error('key_status error:', statusRes.error);
+    if (historyRes.error) console.error('key_history error:', historyRes.error);
 
     await Promise.all([fetchKeyStatus(), fetchKeyHistory()]);
     setBusyAction(false);
@@ -1136,22 +1142,35 @@ export default function App() {
   const handleReturnKey = async () => {
     if (!currentUser || busyAction) return;
     setBusyAction(true);
+    const nowIso = new Date().toISOString();
 
-    await Promise.all([
+    setKeyStatus((prev) => ({
+      ...(prev || { id: 1 }),
+      is_taken: false,
+      holder_id: null,
+      holder: null,
+      taken_at: null,
+      updated_at: nowIso,
+    }));
+
+    const [statusRes, historyRes] = await Promise.all([
       supabase
         .from('key_status')
-        .update({
+        .upsert({
+          id: 1,
           is_taken: false,
           holder_id: null,
           taken_at: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', 1),
+          updated_at: nowIso,
+        }),
       supabase.from('key_history').insert({
         employee_id: currentUser.id,
         action: 'returned',
       }),
     ]);
+
+    if (statusRes.error) console.error('key_status error:', statusRes.error);
+    if (historyRes.error) console.error('key_history error:', historyRes.error);
 
     await Promise.all([fetchKeyStatus(), fetchKeyHistory()]);
     setBusyAction(false);
@@ -1224,12 +1243,13 @@ export default function App() {
       setBookingMsg({ type: 'error', text: 'Помилка бронювання: ' + error.message });
     } else {
       const meta = getMachineMeta(activeTab);
-      const dayLabel = selectedDay === 'today' ? 'сьогодні' : 'завтра';
+      const dayLabel = selectedDay === 'today' ? 'Сьогодні' : 'Завтра';
       const randomJoke =
         FUN_BOOKING_MESSAGES[Math.floor(Math.random() * FUN_BOOKING_MESSAGES.length)];
 
       showSuccessToast(
-        `Заброньовано: ${meta.shortTitle} (${dayLabel}, ${formatTime(start.toISOString())}–${formatTime(end.toISOString())})`,
+        'Заброньовано!',
+        `${meta.shortTitle} • ${dayLabel}, ${formatTime(start.toISOString())}–${formatTime(end.toISOString())}`,
         randomJoke
       );
       fetchBookings();
@@ -1252,7 +1272,7 @@ export default function App() {
       })
       .eq('id', bookingId);
     await fetchBookings();
-    showSuccessToast('Машинку звільнено достроково!', 'Дякуємо, що дбаєш про чергу ✨');
+    showSuccessToast('Машинку звільнено!', null, 'Дякуємо, що дбаєш про чергу ✨');
     setBusyAction(false);
   };
 
@@ -1637,30 +1657,39 @@ export default function App() {
     <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
       <SnowfallOverlay />
 
-      {/* Спливаюче сповіщення (Toast) з жартом/побажанням */}
+      {/* Світле нативне сповіщення (Toast) з побажанням */}
       {bookingToast && (
         <div
           style={{
-            top: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px)',
-            animation: 'eeToastIn 0.28s ease-out forwards',
+            top: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 10px)',
+            animation: 'eeToastIn 0.25s ease-out forwards',
           }}
-          className="fixed left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-[#1B3358] text-white rounded-2xl border border-white/20 shadow-2xl p-3.5 flex items-start gap-2.5"
+          className="fixed inset-x-0 mx-auto z-50 w-[92%] max-w-sm bg-white/95 backdrop-blur-md text-[#1B3358] rounded-2xl border border-[#D2E2F3] shadow-[0_12px_32px_rgba(19,36,62,0.28)] p-3.5 flex items-start gap-3"
         >
-          <Sparkles className="w-5 h-5 text-[#FFE082] shrink-0 mt-0.5" />
+          <div className="w-8 h-8 rounded-xl bg-[#019F6A]/15 text-[#019F6A] flex items-center justify-center shrink-0 mt-0.5">
+            <CheckCircle2 className="w-4.5 h-4.5" />
+          </div>
+
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-bold leading-snug text-white">
+            <div className="text-[12.5px] font-bold leading-tight text-[#1B3358]">
               {bookingToast.title}
             </div>
-            <div className="text-[11px] text-[#D5E6F7] mt-1 leading-snug">
+            {bookingToast.meta && (
+              <div className="text-[11px] font-semibold text-[#3764B0] mt-0.5">
+                {bookingToast.meta}
+              </div>
+            )}
+            <div className="text-[11px] text-[#3D4552] mt-1 leading-snug">
               {bookingToast.joke}
             </div>
           </div>
+
           <button
             type="button"
             onClick={() => setBookingToast(null)}
-            className="p-1 rounded-lg hover:bg-white/15 shrink-0 transition"
+            className="p-1 -mr-1 -mt-1 rounded-lg text-[#9299A2] hover:text-[#1B3358] hover:bg-[#E8F1FA] shrink-0 transition"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
