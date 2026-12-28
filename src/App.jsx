@@ -4,7 +4,7 @@ import {
   MessageCircle, AlertCircle, Calendar, Plus, Trash2, UserCheck,
   LifeBuoy, Briefcase, UserPlus, ArrowLeft, History, ArrowRightLeft,
   Trophy, Clock, Settings, X, MapPin, Bell, BellOff, LogOut,
-  Image as ImageIcon, Pencil, List, LayoutGrid
+  Image as ImageIcon, Pencil, List, LayoutGrid, Star, Send
 } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -711,6 +711,16 @@ export default function App() {
   const [settingsNotifications, setSettingsNotifications] = useState(true);
   const [settingsMsg, setSettingsMsg] = useState(null);
 
+  // Стан для оцінки та відгуку
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(0);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackDone, setFeedbackDone] = useState(false);
+
+  // Анти-спам: ID слоту, за яким уже надіслали нагадування попередньому власнику
+  const [remindedKeys, setRemindedKeys] = useState({});
+
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
   const [manualPhone, setManualPhone] = useState('');
@@ -980,6 +990,29 @@ export default function App() {
     setAuthError('');
     setEnteredPhone('');
     setManualPhone('');
+  };
+
+  const handleSubmitFeedback = async (e) => {
+    e.preventDefault();
+    if (!feedbackRating || feedbackSending) return;
+    setFeedbackSending(true);
+
+    const { error } = await supabase.from('feedback').insert({
+      employee_id: currentUser?.id || null,
+      rating: feedbackRating,
+      comment: feedbackComment.trim() || null,
+    });
+
+    setFeedbackSending(false);
+    if (!error) {
+      setFeedbackDone(true);
+      setTimeout(() => {
+        setShowFeedbackModal(false);
+        setFeedbackDone(false);
+        setFeedbackRating(0);
+        setFeedbackComment('');
+      }, 1400);
+    }
   };
 
   const processPhoneNumber = (rawPhone) => {
@@ -1261,19 +1294,64 @@ export default function App() {
     fetchBookings();
   };
 
-  const handleFinishEarly = async (bookingId) => {
-    if (busyAction) return;
+  // Дострокове звільнення + миттєве сповіщення наступному в черзі
+  const handleFinishEarly = async (booking) => {
+    if (busyAction || !booking) return;
     setBusyAction(true);
+
     await supabase
       .from('bookings')
       .update({
         end_time: new Date().toISOString(),
         notified_end: true,
       })
-      .eq('id', bookingId);
+      .eq('id', booking.id);
+
+    // Викликаємо Edge Function для сповіщення наступного на сьогодні
+    supabase.functions
+      .invoke('notify-event', {
+        body: { type: 'released_early', resource: booking.resource },
+      })
+      .catch(console.error);
+
     await fetchBookings();
-    showSuccessToast('Машинку звільнено!', null, 'Дякуємо, що дбаєш про чергу ✨');
+    showSuccessToast(
+      'Машинку звільнено!',
+      null,
+      'Якщо сьогодні хтось далі в черзі — бот уже попередив його ✨'
+    );
     setBusyAction(false);
+  };
+
+  // Нагадування останньому власнику забрати речі
+  const handleRemindPreviousOwner = async (myBooking, prevBooking) => {
+    if (!myBooking || !prevBooking || busyAction) return;
+    const key = `${myBooking.id}_${prevBooking.id}`;
+    if (remindedKeys[key]) return;
+
+    setBusyAction(true);
+    const { error } = await supabase.functions.invoke('notify-event', {
+      body: {
+        type: 'remind_previous',
+        resource: myBooking.resource,
+        senderName: currentUser?.full_name,
+        senderRoom: currentUser?.room_number,
+        senderBookingStart: myBooking.start_time,
+      },
+    });
+    setBusyAction(false);
+
+    if (error) {
+      showSuccessToast('Не вдалося надіслати', null, 'Спробуй, будь ласка, ще раз або напиши в чат.');
+      return;
+    }
+
+    setRemindedKeys((prev) => ({ ...prev, [key]: true }));
+    showSuccessToast(
+      'Нагадування надіслано!',
+      prevBooking.employee?.full_name,
+      'Бот ввічливо попросив забрати речі 🙏'
+    );
   };
 
   const activeBookingsByMachine = useMemo(() => {
@@ -1285,6 +1363,18 @@ export default function App() {
           new Date(b.start_time).getTime() <= nowTick &&
           new Date(b.end_time).getTime() > nowTick
       );
+    }
+    return map;
+  }, [bookings, nowTick]);
+
+  // Остання завершена бронь по кожній машинці (точно найближча до now)
+  const lastCompletedByMachine = useMemo(() => {
+    const map = {};
+    for (const m of MACHINES) {
+      const completed = bookings
+        .filter((b) => b.resource === m.id && new Date(b.end_time).getTime() <= nowTick)
+        .sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
+      map[m.id] = completed[0] || null;
     }
     return map;
   }, [bookings, nowTick]);
@@ -1652,6 +1742,16 @@ export default function App() {
   const isSelectedMachineMine =
     selectedMachineCurrentBooking &&
     selectedMachineCurrentBooking.employee_id === currentUser.id;
+  const lastCompletedBooking = lastCompletedByMachine[activeTab];
+  const canRemindPrevious =
+    isSelectedMachineMine &&
+    lastCompletedBooking &&
+    lastCompletedBooking.employee_id !== currentUser.id;
+  const remindKey =
+    canRemindPrevious
+      ? `${selectedMachineCurrentBooking.id}_${lastCompletedBooking.id}`
+      : null;
+  const alreadyReminded = remindKey ? Boolean(remindedKeys[remindKey]) : false;
 
   return (
     <div className="min-h-screen bg-[#E8F1FA] pb-8 max-w-md mx-auto text-[#31313D] flex flex-col relative">
@@ -1940,53 +2040,76 @@ export default function App() {
               </div>
             </div>
 
-            <div
-              className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center justify-between gap-2 ${
-                selectedMachineCurrentBooking
-                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                  : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
-              }`}
-            >
-              {selectedMachineCurrentBooking ? (
-                <>
+            <div className="space-y-2">
+              <div
+                className={`p-3 rounded-xl border text-xs min-h-[62px] flex items-center justify-between gap-2 ${
+                  selectedMachineCurrentBooking
+                    ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                    : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
+                }`}
+              >
+                {selectedMachineCurrentBooking ? (
+                  <>
+                    <div className="min-w-0">
+                      <div className="font-bold leading-snug flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" />
+                        <span>
+                          {selectedMachineMeta.shortTitle} • до{' '}
+                          {formatTime(selectedMachineCurrentBooking.end_time)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#7F1D1D]/80 mt-0.5 leading-snug truncate pl-3.5">
+                        {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
+                        {selectedMachineCurrentBooking.employee?.room_number})
+                      </div>
+                    </div>
+
+                    {isSelectedMachineMine && (
+                      <button
+                        type="button"
+                        onClick={() => handleFinishEarly(selectedMachineCurrentBooking)}
+                        disabled={busyAction}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#019F6A] hover:bg-[#063025] text-white text-[10px] font-bold shrink-0 inline-flex items-center gap-1 transition shadow-xs"
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        Звільнити
+                      </button>
+                    )}
+                  </>
+                ) : (
                   <div className="min-w-0">
-                    <div className="font-bold leading-snug flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" />
-                      <span>
-                        {selectedMachineMeta.shortTitle} • до{' '}
-                        {formatTime(selectedMachineCurrentBooking.end_time)}
+                    <div className="font-bold flex items-center gap-1.5 leading-snug">
+                      <CheckCircle2 className="w-4 h-4 text-[#019F6A] shrink-0" />
+                      <span className="truncate">
+                        {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зараз вільна
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#7F1D1D]/80 mt-0.5 leading-snug truncate pl-3.5">
-                      {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
-                      {selectedMachineCurrentBooking.employee?.room_number})
+                    <div className="text-[11px] text-[#166534]/80 mt-0.5 leading-snug pl-5.5">
+                      Можна бронювати слот прямо зараз
                     </div>
                   </div>
+                )}
+              </div>
 
-                  {isSelectedMachineMine && (
-                    <button
-                      type="button"
-                      onClick={() => handleFinishEarly(selectedMachineCurrentBooking.id)}
-                      disabled={busyAction}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#019F6A] hover:bg-[#063025] text-white text-[10px] font-bold shrink-0 inline-flex items-center gap-1 transition shadow-xs"
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      Звільнити
-                    </button>
-                  )}
-                </>
-              ) : (
-                <div className="min-w-0">
-                  <div className="font-bold flex items-center gap-1.5 leading-snug">
-                    <CheckCircle2 className="w-4 h-4 text-[#019F6A] shrink-0" />
-                    <span className="truncate">
-                      {selectedMachineMeta.shortTitle} ({selectedMachineMeta.positionLabel.toLowerCase()}) зараз вільна
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[#166534]/80 mt-0.5 leading-snug pl-5.5">
-                    Можна бронювати слот прямо зараз
-                  </div>
-                </div>
+              {/* Кнопка нагадування попередньому власнику, якщо речі ще в барабані */}
+              {canRemindPrevious && (
+                <button
+                  type="button"
+                  disabled={busyAction || alreadyReminded}
+                  onClick={() =>
+                    handleRemindPreviousOwner(selectedMachineCurrentBooking, lastCompletedBooking)
+                  }
+                  className={`w-full py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                    alreadyReminded
+                      ? 'bg-[#F1F5F9] border-[#CBD5E1] text-[#64748B] cursor-default'
+                      : 'bg-[#EFF6FF] hover:bg-[#DBEAFE] border-[#BFDBFE] text-[#1D4ED8]'
+                  }`}
+                >
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  {alreadyReminded
+                    ? `Нагадування надіслано (${lastCompletedBooking.employee?.full_name})`
+                    : `Речі ще всередині? Нагадати ${lastCompletedBooking.employee?.full_name}`}
+                </button>
               )}
             </div>
 
@@ -2384,6 +2507,89 @@ export default function App() {
         )}
       </main>
 
+      {/* МОДАЛКА: ОЦІНКА ТА ВІДГУК ⭐ */}
+      {showFeedbackModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowFeedbackModal(false)}
+        >
+          <div
+            className="w-full max-w-xs bg-white rounded-2xl border border-[#D2E2F3] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Star className="w-4 h-4 text-[#FFE082] fill-[#FFE082]" />
+                Оцінити додаток
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFeedbackModal(false)}
+                className="p-1 rounded-lg hover:bg-white/15 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {feedbackDone ? (
+              <div className="p-6 text-center space-y-2">
+                <CheckCircle2 className="w-10 h-10 text-[#019F6A] mx-auto" />
+                <div className="text-sm font-bold text-[#1B3358]">Дякуємо за оцінку!</div>
+                <p className="text-xs text-[#64748B]">Твій відгук допомагає робити бот кращим.</p>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitFeedback} className="p-4 space-y-4">
+                <div className="text-center">
+                  <p className="text-xs font-bold text-[#31313D] mb-2.5">
+                    Подобається EE Wash Room? Оціни нас!
+                  </p>
+                  <div className="flex items-center justify-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setFeedbackRating(star)}
+                        className="p-1 transition-transform active:scale-90"
+                        aria-label={`Оцінка ${star}`}
+                      >
+                        <Star
+                          className={`w-7 h-7 transition-colors ${
+                            star <= feedbackRating
+                              ? 'text-[#F59E0B] fill-[#F59E0B]'
+                              : 'text-[#CBD5E1]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-[#3D4552] mb-1">
+                    Що можна покращити? (необов'язково)
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Напиши ідею або зауваження..."
+                    value={feedbackComment}
+                    onChange={(e) => setFeedbackComment(e.target.value)}
+                    className="w-full px-3 py-2 border border-[#D2E2F3] rounded-xl text-xs bg-white text-[#31313D] focus:outline-none focus:border-[#EA5C0B] resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!feedbackRating || feedbackSending}
+                  className="w-full py-2.5 bg-[#EA5C0B] hover:bg-[#1B3358] disabled:bg-[#CBD5E1] text-white text-xs font-bold rounded-xl transition"
+                >
+                  {feedbackSending ? 'Надсилаємо...' : 'Надіслати відгук'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* МОДАЛКА: РЕДАГУВАННЯ ЧАСУ ЗАПИСУ */}
       {editingBooking && (
         <div
@@ -2671,26 +2877,40 @@ export default function App() {
 
       {/* ФУТЕР */}
       <footer className="px-4 pt-3 pb-4 flex items-center justify-between text-[11px] text-[#9299A2]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <img
             src="/logo.png"
             alt="Elementum Energy"
             className="w-5 h-5 rounded-md object-cover shrink-0"
           />
-          <span className="text-[10.5px] tracking-wide">
+          <span className="text-[10.5px] tracking-wide truncate">
             Created by <span className="font-semibold text-[#3D4552]">Heorhii SAVIUK</span>
           </span>
         </div>
 
-        <a
-          href="https://t.me/y_uurih"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-[#3764B0] hover:text-[#EA5C0B] font-medium transition shrink-0"
-        >
-          <LifeBuoy className="w-3.5 h-3.5" />
-          Підтримка
-        </a>
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setFeedbackDone(false);
+              setShowFeedbackModal(true);
+            }}
+            className="inline-flex items-center gap-1 text-[#D97706] hover:text-[#B45309] font-medium transition"
+          >
+            <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+            Оцінити
+          </button>
+
+          <a
+            href="https://t.me/y_uurih"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[#3764B0] hover:text-[#EA5C0B] font-medium transition"
+          >
+            <LifeBuoy className="w-3.5 h-3.5" />
+            Підтримка
+          </a>
+        </div>
       </footer>
     </div>
   );
