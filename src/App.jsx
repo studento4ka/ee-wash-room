@@ -720,6 +720,8 @@ export default function App() {
 
   // Анти-спам: ID слоту, за яким уже надіслали нагадування попередньому власнику
   const [remindedKeys, setRemindedKeys] = useState({});
+  // Модалка підтвердження нагадування
+  const [remindConfirm, setRemindConfirm] = useState(null);
 
   const [authStep, setAuthStep] = useState('phone');
   const [enteredPhone, setEnteredPhone] = useState('');
@@ -1307,7 +1309,6 @@ export default function App() {
       })
       .eq('id', booking.id);
 
-    // Викликаємо Edge Function для сповіщення наступного на сьогодні
     supabase.functions
       .invoke('notify-event', {
         body: { type: 'released_early', resource: booking.resource },
@@ -2097,13 +2098,16 @@ export default function App() {
                 )}
               </div>
 
-              {/* Кнопка нагадування попередньому власнику, якщо речі ще в барабані */}
+              {/* Кнопка нагадування попередньому власнику (через модалку підтвердження) */}
               {canRemindPrevious && (
                 <button
                   type="button"
                   disabled={busyAction || alreadyReminded}
                   onClick={() =>
-                    handleRemindPreviousOwner(selectedMachineCurrentBooking, lastCompletedBooking)
+                    setRemindConfirm({
+                      myBooking: selectedMachineCurrentBooking,
+                      prevBooking: lastCompletedBooking,
+                    })
                   }
                   className={`w-full py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
                     alreadyReminded
@@ -2513,6 +2517,89 @@ export default function App() {
         )}
       </main>
 
+      {/* МОДАЛКА: ПІДТВЕРДЖЕННЯ НАГАДУВАННЯ */}
+      {remindConfirm && (() => {
+        const { myBooking, prevBooking } = remindConfirm;
+        const meta = getMachineMeta(myBooking.resource);
+        const isDryer = myBooking.resource === 'dryer';
+        const processPhrase = isDryer ? 'Твоя сушка' : 'Твоє прання';
+        const endedWord = isDryer ? 'завершилась' : 'завершилось';
+        const dayText = formatDateShort(prevBooking.end_time).toLowerCase();
+        const endedAtText =
+          dayText === 'сьогодні' || dayText === 'вчора'
+            ? `${dayText} о ${formatTime(prevBooking.end_time)}`
+            : `${formatDateShort(prevBooking.end_time)} о ${formatTime(prevBooking.end_time)}`;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setRemindConfirm(null)}
+          >
+            <div
+              className="w-full max-w-xs bg-white rounded-2xl border border-[#D2E2F3] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 bg-[#1B3358] text-white flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <Send className="w-4 h-4 text-[#FFE082]" />
+                  Надіслати нагадування?
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRemindConfirm(null)}
+                  className="p-1 rounded-lg hover:bg-white/15 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3.5">
+                <div className="text-[11px] text-[#3D4552]">
+                  Отримувач: <strong className="text-[#1B3358]">{prevBooking.employee?.full_name}</strong>
+                </div>
+
+                {/* Прев'ю повідомлення як у Telegram */}
+                <div className="p-3 rounded-xl bg-[#F0F7FF] border border-[#BFDBFE] text-[11.5px] leading-relaxed text-[#1E293B] space-y-1.5">
+                  <div className="font-bold">
+                    🧺 {currentUser.full_name} просить забрати речі
+                  </div>
+                  <div>
+                    {processPhrase} (<strong>{meta.shortTitle} ({meta.positionLabel.toLowerCase()})</strong>) {endedWord}{' '}
+                    <strong>{endedAtText}</strong>.
+                  </div>
+                  <div>
+                    Наступний учасник (кімн. №{currentUser.room_number}, слот із{' '}
+                    {formatTime(myBooking.start_time)}) уже чекає 🙏
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setRemindConfirm(null)}
+                    className="flex-1 py-2.5 px-3 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#3D4552] text-xs font-bold whitespace-nowrap transition"
+                  >
+                    Скасувати
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={async () => {
+                      await handleRemindPreviousOwner(myBooking, prevBooking);
+                      setRemindConfirm(null);
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1B3358] disabled:bg-[#94A3B8] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition"
+                  >
+                    <Send className="w-3.5 h-3.5 shrink-0" />
+                    Надіслати
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* МОДАЛКА: ОЦІНКА ТА ВІДГУК ⭐ */}
       {showFeedbackModal && (
         <div
@@ -2920,4 +3007,4 @@ export default function App() {
       </footer>
     </div>
   );
-} 
+}
