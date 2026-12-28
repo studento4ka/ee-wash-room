@@ -2051,16 +2051,22 @@ export default function App() {
                 {selectedMachineCurrentBooking ? (
                   <>
                     <div className="min-w-0">
-                      <div className="font-bold leading-snug flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0" />
-                        <span>
-                          {selectedMachineMeta.shortTitle} • до{' '}
-                          {formatTime(selectedMachineCurrentBooking.end_time)}
-                        </span>
+                      <div className="font-bold leading-snug">
+                        {selectedMachineMeta.shortTitle} • до{' '}
+                        {formatTime(selectedMachineCurrentBooking.end_time)}
                       </div>
-                      <div className="text-[11px] text-[#7F1D1D]/80 mt-0.5 leading-snug truncate pl-3.5">
-                        {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
-                        {selectedMachineCurrentBooking.employee?.room_number})
+                      <div className="text-[11px] text-[#7F1D1D]/80 mt-0.5 leading-snug truncate flex items-center gap-1.5">
+                        {selectedMachineCurrentBooking.employee?.photo_url && (
+                          <img
+                            src={selectedMachineCurrentBooking.employee.photo_url}
+                            alt=""
+                            className="w-4 h-4 rounded-full object-cover shrink-0"
+                          />
+                        )}
+                        <span className="truncate">
+                          {isSelectedMachineMine ? 'Твій слот' : selectedMachineCurrentBooking.employee?.full_name} (кімн.{' '}
+                          {selectedMachineCurrentBooking.employee?.room_number})
+                        </span>
                       </div>
                     </div>
 
